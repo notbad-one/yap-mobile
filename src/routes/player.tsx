@@ -116,7 +116,7 @@ function PlayerPage() {
 
   const collapse = () => void navigate({ to: getLastLibraryPath(), replace: true });
   const { swipeProps, swipeStyle } = useSwipeDown({ onDismiss: collapse });
-  const { offsetX, animating, horizontalSwipeProps, swipeTrackStyle } = useHorizontalSwipe({
+  const { offsetX, animating, horizontalSwipeProps, swipeTrackStyle, consumeDidSwipe } = useHorizontalSwipe({
     onSwipeLeft: playNext,
     onSwipeRight: playPrevious,
     canSwipeLeft: Boolean(nextTrackPath || currentTrackPath),
@@ -166,9 +166,21 @@ function PlayerPage() {
             <span className="text-[10px] font-normal tracking-[0.06em] text-yap-muted">
               ИЗ ЛОКАЛЬНОЙ МЕДИАТЕКИ
             </span>
-            <span className="max-w-[200px] truncate text-[13px] font-medium text-yap-text">
-              {albumTitle}
-            </span>
+            {currentTrack?.albumId ? (
+              <button
+                type="button"
+                onClick={() =>
+                  void navigate({ to: '/albums/$albumId', params: { albumId: currentTrack.albumId } })
+                }
+                className="max-w-[200px] truncate text-[13px] font-medium text-yap-text hover:text-yap-accent-light active:opacity-75"
+              >
+                {albumTitle}
+              </button>
+            ) : (
+              <span className="max-w-[200px] truncate text-[13px] font-medium text-yap-text">
+                {albumTitle}
+              </span>
+            )}
           </div>
 
           <button
@@ -226,10 +238,46 @@ function PlayerPage() {
               </div>
 
               <div className="flex flex-col gap-[4px]">
-                <h1 className="m-0 truncate text-[24px] font-medium leading-[1.21] text-yap-text">
-                  {title}
+                <h1 className="m-0 min-w-0 text-[24px] font-medium leading-[1.21] text-yap-text">
+                  {currentTrack?.albumId ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (consumeDidSwipe()) return;
+                        void navigate({
+                          to: '/albums/$albumId',
+                          params: { albumId: currentTrack.albumId },
+                        });
+                      }}
+                      className="block w-full truncate text-left text-[24px] font-medium leading-[1.21] text-yap-text hover:text-yap-accent-light active:opacity-75"
+                    >
+                      {title}
+                    </button>
+                  ) : (
+                    <span className="block truncate">{title}</span>
+                  )}
                 </h1>
-                <p className="m-0 truncate text-[16px] font-normal text-yap-muted">{artist}</p>
+                {currentTrack && currentTrack.artists.length > 0 ? (
+                  <p className="m-0 flex flex-wrap items-center gap-x-[4px] truncate text-[16px] font-normal text-yap-muted">
+                    {currentTrack.artists.map((name, idx) => (
+                      <span key={`${name}-${idx}`} className="inline-flex max-w-full min-w-0 items-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (consumeDidSwipe()) return;
+                            void navigate({ to: '/artists/$artistId', params: { artistId: name } });
+                          }}
+                          className="truncate text-left text-[16px] font-normal text-yap-muted hover:text-yap-text active:opacity-75"
+                        >
+                          {name}
+                        </button>
+                        {idx < currentTrack.artists.length - 1 && <span>,</span>}
+                      </span>
+                    ))}
+                  </p>
+                ) : (
+                  <p className="m-0 truncate text-[16px] font-normal text-yap-muted">{artist}</p>
+                )}
               </div>
             </div>
 
