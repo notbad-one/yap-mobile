@@ -39,7 +39,7 @@ type UpdaterState = {
 let versionLoaded = false;
 
 export const useUpdaterStore = create<UpdaterState>((set, get) => ({
-  currentVersion: '0.0.12',
+  currentVersion: '0.0.13',
   checking: false,
   downloading: false,
   downloadedBytes: 0,

@@ -300,7 +300,7 @@ function QueuePage() {
     const { fromIdx, targetIdx, deltaY } = dragState;
     if (idx === fromIdx) {
       return {
-        transform: `translate3d(0, ${deltaY}px, 0) scale(1.02)`,
+        transform: `translate3d(0, ${deltaY}px, 0) scale(1.03)`,
         transition: 'none',
         zIndex: 30,
       };
@@ -356,7 +356,7 @@ function QueuePage() {
       <div
         ref={scrollRef}
         data-virtual-scroll
-        className={`my-[10px] flex min-h-0 flex-1 flex-col gap-[12px] [scrollbar-width:none] ${
+        className={`-mx-[16px] my-[6px] flex min-h-0 flex-1 flex-col gap-[12px] px-[16px] py-[4px] [scrollbar-width:none] ${
           dragState ? 'touch-none overflow-y-hidden' : 'overflow-y-auto'
         }`}
       >
@@ -431,7 +431,7 @@ function QueuePage() {
                 const swipingThis = swipeState?.idx === idx;
                 const motion = rowTransform(idx);
                 return (
-                  <div className={`relative rounded-[14px] ${swipingThis ? 'overflow-hidden' : ''}`}>
+                  <div className={`relative rounded-[14px] ${swipingThis ? 'overflow-hidden' : ''} ${draggingThis ? 'z-30' : ''}`}>
                     {swipingThis && (
                       <div
                         aria-hidden="true"
