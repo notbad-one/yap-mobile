@@ -76,18 +76,18 @@ function AlbumsPage() {
               type="button"
               aria-label="Назад"
               onClick={() => router.history.back()}
-              className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full bg-[#101012] text-[#fafafa] hover:bg-[#1c1c1f]"
+              className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover"
             >
               <IconChevronLeft size={18} />
             </button>
-            <p className="m-0 truncate text-[16px] font-medium text-[#fafafa]">
+            <p className="m-0 truncate text-[16px] font-medium text-yap-text">
               Альбомы · {artistFilter}
             </p>
           </div>
           <button
             type="button"
             onClick={() => void navigate({ to: '/albums', search: {} })}
-            className="flex-none rounded-full bg-[#18181b] px-[10px] py-[6px] text-[12px] text-[#a1a1aa] hover:text-[#fafafa]"
+            className="flex-none rounded-full bg-yap-window px-[10px] py-[6px] text-[12px] text-yap-muted hover:text-yap-text"
           >
             Все в каталоге
           </button>
@@ -112,12 +112,12 @@ function AlbumsPage() {
       />
 
       {!result ? (
-        <div className="flex justify-center py-[48px] text-[#a1a1aa]">
+        <div className="flex justify-center py-[48px] text-yap-muted">
           <span className="kit-spinner text-[22px]" />
         </div>
       ) : sorted.length === 0 ? (
-        <div className="rounded-[14px] border border-[#1c1c1f] bg-[#101012] p-[24px] text-center">
-          <p className="m-0 text-[14px] text-[#a1a1aa]">Альбомы не найдены</p>
+        <div className="rounded-[14px] border border-yap-border bg-yap-surface p-[24px] text-center">
+          <p className="m-0 text-[14px] text-yap-muted">Альбомы не найдены</p>
         </div>
       ) : layout === 'grid' ? (
         <VirtualList
@@ -131,7 +131,7 @@ function AlbumsPage() {
             <button
               type="button"
               onClick={() => void navigate({ to: '/albums/$albumId', params: { albumId: album.id } })}
-              className="yap-grid-card flex w-full flex-col overflow-hidden rounded-[14px] bg-[#101012] text-left hover:bg-[#1c1c1f] active:opacity-80"
+              className="yap-grid-card flex w-full flex-col overflow-hidden rounded-[14px] bg-yap-surface text-left hover:bg-yap-hover active:opacity-80"
             >
               <div className="aspect-square w-full">
                 <TrackArtwork
@@ -142,14 +142,14 @@ function AlbumsPage() {
                   iconSize={40}
                   rounded="rounded-none"
                   lazy={false}
-                  className={`!h-full !w-full ${index === 0 ? '!bg-[#14182b]' : '!bg-[#18181d]'}`}
+                  className={`!h-full !w-full ${index === 0 ? '!bg-yap-artwork-active' : '!bg-yap-artwork'}`}
                 />
               </div>
               <div className="flex h-[55px] flex-col justify-center gap-[2px] px-[12px] py-[8px]">
-                <p className="m-0 truncate text-[15px] font-medium leading-[1.21] text-[#fafafa]">
+                <p className="m-0 truncate text-[15px] font-medium leading-[1.21] text-yap-text">
                   {album.name}
                 </p>
-                <p className="m-0 truncate text-[12px] font-normal leading-[1.21] text-[#a1a1aa]">
+                <p className="m-0 truncate text-[12px] font-normal leading-[1.21] text-yap-muted">
                   {[album.subtitle, album.year].filter(Boolean).join(' · ') ||
                     formatTrackCount(album.trackCount)}
                 </p>
@@ -167,7 +167,7 @@ function AlbumsPage() {
             <button
               type="button"
               onClick={() => void navigate({ to: '/albums/$albumId', params: { albumId: album.id } })}
-              className="yap-list-item flex h-[56px] w-full items-center gap-[12px] rounded-[12px] bg-[#101012] px-[10px] py-[8px] text-left hover:bg-[#1c1c1f] active:opacity-80"
+              className="yap-list-item flex h-[56px] w-full items-center gap-[12px] rounded-[12px] bg-yap-surface px-[10px] py-[8px] text-left hover:bg-yap-hover active:opacity-80"
             >
               <TrackArtwork
                 path={album.coverPath}
@@ -177,17 +177,17 @@ function AlbumsPage() {
                 iconSize={20}
                 rounded="rounded-[8px]"
                 lazy={false}
-                className={index === 0 ? '!bg-[#14182b]' : '!bg-[#18181d]'}
+                className={index === 0 ? '!bg-yap-artwork-active' : '!bg-yap-artwork'}
               />
               <div className="min-w-0 flex-1">
-                <p className="m-0 truncate text-[15px] font-medium leading-[1.21] text-[#fafafa]">
+                <p className="m-0 truncate text-[15px] font-medium leading-[1.21] text-yap-text">
                   {album.name}
                 </p>
-                <p className="m-0 mt-[2px] truncate text-[12px] leading-[1.21] text-[#a1a1aa]">
+                <p className="m-0 mt-[2px] truncate text-[12px] leading-[1.21] text-yap-muted">
                   {[album.subtitle, album.year].filter(Boolean).join(' · ')}
                 </p>
               </div>
-              <span className="flex-none text-[12px] text-[#a1a1aa]">
+              <span className="flex-none text-[12px] text-yap-muted">
                 {formatTrackCount(album.trackCount)}
               </span>
             </button>

@@ -90,34 +90,34 @@ function SearchPage() {
           {historyEntries.length > 0 && (
             <section className="flex flex-col gap-[8px]">
               <div className="flex items-center justify-between">
-                <span className="text-[13px] font-medium text-[#a1a1aa]">Недавние запросы</span>
+                <span className="text-[13px] font-medium text-yap-muted">Недавние запросы</span>
                 <button
                   type="button"
                   onClick={clearHistory}
-                  className="text-[12px] font-medium text-[#6e8bf5] hover:text-[#9bb2ff]"
+                  className="text-[12px] font-medium text-yap-accent-light hover:text-yap-focus"
                 >
                   Очистить
                 </button>
               </div>
-              <div className="flex flex-col gap-[2px] rounded-[14px] border border-[#1c1c1f] bg-[#101012] p-[4px]">
+              <div className="flex flex-col gap-[2px] rounded-[14px] border border-yap-border bg-yap-surface p-[4px]">
                 {historyEntries.map((entry, idx) => (
                   <div
                     key={`${entry.query}-${idx}`}
-                    className="flex h-[42px] items-center justify-between gap-[10px] rounded-[10px] px-[10px] hover:bg-[#1c1c1f]"
+                    className="flex h-[42px] items-center justify-between gap-[10px] rounded-[10px] px-[10px] hover:bg-yap-hover"
                   >
                     <button
                       type="button"
                       onClick={() => setQuery(entry.query)}
                       className="flex min-w-0 flex-1 items-center gap-[10px] text-left"
                     >
-                      <IconClock size={16} className="flex-none text-[#a1a1aa]" />
-                      <span className="truncate text-[14px] text-[#fafafa]">{entry.query}</span>
+                      <IconClock size={16} className="flex-none text-yap-muted" />
+                      <span className="truncate text-[14px] text-yap-text">{entry.query}</span>
                     </button>
                     <button
                       type="button"
                       aria-label="Удалить запрос"
                       onClick={() => removeHistoryItem(idx)}
-                      className="flex h-[26px] w-[26px] flex-none items-center justify-center rounded-full text-[#a1a1aa] hover:bg-[#27272a] hover:text-[#fafafa]"
+                      className="flex h-[26px] w-[26px] flex-none items-center justify-center rounded-full text-yap-muted hover:bg-yap-elevated hover:text-yap-text"
                     >
                       <IconX size={14} />
                     </button>
@@ -128,21 +128,21 @@ function SearchPage() {
           )}
 
           <section className="flex flex-col gap-[8px]">
-            <span className="text-[13px] font-medium text-[#a1a1aa]">Быстрые фильтры</span>
+            <span className="text-[13px] font-medium text-yap-muted">Быстрые фильтры</span>
 
             <button
               type="button"
               onClick={() => setQuickFilter('lossless')}
-              className="flex items-center gap-[12px] rounded-[14px] border border-[#1c1c1f] bg-[#101012] p-[12px] text-left transition-colors hover:bg-[#1c1c1f]"
+              className="flex items-center gap-[12px] rounded-[14px] border border-yap-border bg-yap-surface p-[12px] text-left transition-colors hover:bg-yap-hover"
             >
-              <div className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[10px] bg-[#181c29] text-[#6e8bf5]">
+              <div className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[10px] bg-yap-active-row text-yap-accent-light">
                 <IconTrack size={18} />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="m-0 text-[14px] font-medium text-[#fafafa]">
+                <p className="m-0 text-[14px] font-medium text-yap-text">
                   Только Lossless (FLAC / WAV)
                 </p>
-                <p className="m-0 text-[12px] text-[#a1a1aa]">
+                <p className="m-0 text-[12px] text-yap-muted">
                   Фильтр аудиофильских файлов в медиатеке
                 </p>
               </div>
@@ -151,28 +151,28 @@ function SearchPage() {
             <button
               type="button"
               onClick={() => setQuickFilter('recent')}
-              className="flex items-center gap-[12px] rounded-[14px] border border-[#1c1c1f] bg-[#101012] p-[12px] text-left transition-colors hover:bg-[#1c1c1f]"
+              className="flex items-center gap-[12px] rounded-[14px] border border-yap-border bg-yap-surface p-[12px] text-left transition-colors hover:bg-yap-hover"
             >
-              <div className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[10px] bg-[#181c29] text-[#6e8bf5]">
+              <div className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[10px] bg-yap-active-row text-yap-accent-light">
                 <IconCalendar size={18} />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="m-0 text-[14px] font-medium text-[#fafafa]">Недавно добавленные</p>
-                <p className="m-0 text-[12px] text-[#a1a1aa]">Последние треки в вашей библиотеке</p>
+                <p className="m-0 text-[14px] font-medium text-yap-text">Недавно добавленные</p>
+                <p className="m-0 text-[12px] text-yap-muted">Последние треки в вашей библиотеке</p>
               </div>
             </button>
 
             <button
               type="button"
               onClick={() => void navigate({ to: '/settings' })}
-              className="flex items-center gap-[12px] rounded-[14px] border border-[#1c1c1f] bg-[#101012] p-[12px] text-left transition-colors hover:bg-[#1c1c1f]"
+              className="flex items-center gap-[12px] rounded-[14px] border border-yap-border bg-yap-surface p-[12px] text-left transition-colors hover:bg-yap-hover"
             >
-              <div className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[10px] bg-[#181c29] text-[#6e8bf5]">
+              <div className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[10px] bg-yap-active-row text-yap-accent-light">
                 <IconFolder size={18} />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="m-0 text-[14px] font-medium text-[#fafafa]">Просмотр по папкам</p>
-                <p className="m-0 text-[12px] text-[#a1a1aa]">
+                <p className="m-0 text-[14px] font-medium text-yap-text">Просмотр по папкам</p>
+                <p className="m-0 text-[12px] text-yap-muted">
                   Подключено папок: {musicFolders.length}
                 </p>
               </div>
@@ -191,8 +191,8 @@ function SearchPage() {
                   onClick={() => setFilter(tab.id)}
                   className={`h-[32px] flex-none rounded-full px-[14px] text-[13px] font-medium transition-colors ${
                     active
-                      ? 'bg-[#2f4bbe] text-[#fafafa]'
-                      : 'border border-[#1c1c1f] bg-[#101012] text-[#a1a1aa] hover:text-[#fafafa]'
+                      ? 'bg-yap-accent text-white'
+                      : 'border border-yap-border bg-yap-surface text-yap-muted hover:text-yap-text'
                   }`}
                 >
                   {tab.label}
@@ -203,7 +203,7 @@ function SearchPage() {
 
           {(filter === 'all' || filter === 'artists') && artists.length > 0 && (
             <section className="flex flex-col gap-[6px]">
-              <span className="text-[13px] font-medium text-[#a1a1aa]">Исполнители</span>
+              <span className="text-[13px] font-medium text-yap-muted">Исполнители</span>
               {artists.slice(0, filter === 'all' ? 3 : 30).map((artist) => (
                 <button
                   key={artist.id}
@@ -211,7 +211,7 @@ function SearchPage() {
                   onClick={() =>
                     void navigate({ to: '/artists/$artistId', params: { artistId: artist.id } })
                   }
-                  className="flex h-[56px] items-center gap-[12px] rounded-[12px] bg-[#101012] px-[10px] text-left hover:bg-[#1c1c1f]"
+                  className="flex h-[56px] items-center gap-[12px] rounded-[12px] bg-yap-surface px-[10px] text-left hover:bg-yap-hover"
                 >
                   <TrackArtwork
                     path={artist.coverPath}
@@ -222,10 +222,10 @@ function SearchPage() {
                     rounded="rounded-full"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="m-0 truncate text-[14px] font-medium text-[#fafafa]">
+                    <p className="m-0 truncate text-[14px] font-medium text-yap-text">
                       {artist.name}
                     </p>
-                    <p className="m-0 truncate text-[12px] text-[#a1a1aa]">
+                    <p className="m-0 truncate text-[12px] text-yap-muted">
                       Исполнитель · {formatTrackCount(artist.trackCount)}
                     </p>
                   </div>
@@ -236,7 +236,7 @@ function SearchPage() {
 
           {(filter === 'all' || filter === 'tracks') && filteredTracks.length > 0 && (
             <section className="flex flex-col gap-[6px]">
-              <span className="text-[13px] font-medium text-[#a1a1aa]">Треки в медиатеке</span>
+              <span className="text-[13px] font-medium text-yap-muted">Треки в медиатеке</span>
               <div className="flex flex-col gap-[4px]">
                 {filteredTracks.slice(0, filter === 'all' ? 6 : 50).map((track) => (
                   <TrackRow
@@ -255,7 +255,7 @@ function SearchPage() {
 
           {(filter === 'all' || filter === 'albums') && albums.length > 0 && (
             <section className="flex flex-col gap-[6px]">
-              <span className="text-[13px] font-medium text-[#a1a1aa]">Альбомы</span>
+              <span className="text-[13px] font-medium text-yap-muted">Альбомы</span>
               {albums.slice(0, filter === 'all' ? 4 : 30).map((album) => (
                 <button
                   key={album.id}
@@ -263,14 +263,14 @@ function SearchPage() {
                   onClick={() =>
                     void navigate({ to: '/albums/$albumId', params: { albumId: album.id } })
                   }
-                  className="flex h-[54px] items-center gap-[10px] rounded-[12px] bg-[#101012] px-[10px] text-left hover:bg-[#1c1c1f]"
+                  className="flex h-[54px] items-center gap-[10px] rounded-[12px] bg-yap-surface px-[10px] text-left hover:bg-yap-hover"
                 >
                   <TrackArtwork path={album.coverPath} kind="album" size={38} iconSize={18} />
                   <div className="min-w-0 flex-1">
-                    <p className="m-0 truncate text-[14px] font-normal text-[#fafafa]">
+                    <p className="m-0 truncate text-[14px] font-normal text-yap-text">
                       {album.name}
                     </p>
-                    <p className="m-0 truncate text-[12px] text-[#a1a1aa]">
+                    <p className="m-0 truncate text-[12px] text-yap-muted">
                       {[album.subtitle, album.year, formatTrackCount(album.trackCount)]
                         .filter(Boolean)
                         .join(' · ')}
@@ -283,7 +283,7 @@ function SearchPage() {
 
           {(filter === 'all' || filter === 'playlists') && playlists.length > 0 && (
             <section className="flex flex-col gap-[6px]">
-              <span className="text-[13px] font-medium text-[#a1a1aa]">Плейлисты</span>
+              <span className="text-[13px] font-medium text-yap-muted">Плейлисты</span>
               {playlists.slice(0, filter === 'all' ? 4 : 30).map((pl) => (
                 <button
                   key={pl.id}
@@ -291,12 +291,12 @@ function SearchPage() {
                   onClick={() =>
                     void navigate({ to: '/playlists/$playlistId', params: { playlistId: pl.id } })
                   }
-                  className="flex h-[54px] items-center gap-[10px] rounded-[12px] bg-[#101012] px-[10px] text-left hover:bg-[#1c1c1f]"
+                  className="flex h-[54px] items-center gap-[10px] rounded-[12px] bg-yap-surface px-[10px] text-left hover:bg-yap-hover"
                 >
                   <TrackArtwork path={pl.coverPath} kind="playlist" size={38} iconSize={18} />
                   <div className="min-w-0 flex-1">
-                    <p className="m-0 truncate text-[14px] font-normal text-[#fafafa]">{pl.name}</p>
-                    <p className="m-0 truncate text-[12px] text-[#a1a1aa]">
+                    <p className="m-0 truncate text-[14px] font-normal text-yap-text">{pl.name}</p>
+                    <p className="m-0 truncate text-[12px] text-yap-muted">
                       {formatTrackCount(pl.trackCount)}
                     </p>
                   </div>
@@ -309,8 +309,8 @@ function SearchPage() {
             albums.length === 0 &&
             artists.length === 0 &&
             playlists.length === 0 && (
-              <div className="rounded-[14px] border border-[#1c1c1f] bg-[#101012] p-[24px] text-center">
-                <p className="m-0 text-[14px] text-[#a1a1aa]">Ничего не найдено</p>
+              <div className="rounded-[14px] border border-yap-border bg-yap-surface p-[24px] text-center">
+                <p className="m-0 text-[14px] text-yap-muted">Ничего не найдено</p>
               </div>
             )}
         </>

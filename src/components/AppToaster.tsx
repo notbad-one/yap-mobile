@@ -23,14 +23,14 @@ export function AppToaster() {
             onClick={() => dismissToast(item.id)}
             className={`${
               item.exiting ? 'yap-toast-out' : 'yap-toast-in'
-            } pointer-events-auto flex w-full cursor-pointer items-center gap-[10px] rounded-[14px] border border-[#27272a] bg-[#18181b] px-[12px] py-[10px] shadow-[0_6px_16px_rgba(0,0,0,0.45)]`}
+            } pointer-events-auto flex w-full cursor-pointer items-center gap-[10px] rounded-[14px] border border-yap-border-strong bg-yap-window px-[12px] py-[10px] shadow-[0_6px_16px_rgba(0,0,0,0.45)]`}
           >
             <span
               aria-hidden="true"
               className={`flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full ${
                 isError
-                  ? 'bg-[#dc2626]/20 text-[#fca5a5]'
-                  : 'bg-[#2f4bbe]/25 text-[#6e8bf5]'
+                  ? 'bg-yap-danger/20 text-yap-danger-text'
+                  : 'bg-yap-accent/25 text-yap-accent-light'
               }`}
             >
               {isLoading ? (
@@ -54,11 +54,11 @@ export function AppToaster() {
             </span>
 
             <div className="min-w-0 flex-1 text-left">
-              <p className="m-0 text-[13px] font-medium leading-[1.3] text-[#fafafa]">
+              <p className="m-0 text-[13px] font-medium leading-[1.3] text-yap-text">
                 {item.message}
               </p>
               {item.description && (
-                <p className="m-0 mt-[2px] break-words text-[11px] font-normal leading-[1.25] text-[#a1a1aa]">
+                <p className="m-0 mt-[2px] break-words text-[11px] font-normal leading-[1.25] text-yap-muted">
                   {item.description}
                 </p>
               )}

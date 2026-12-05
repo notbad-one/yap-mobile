@@ -55,15 +55,15 @@ export function TrackContextSheet() {
         {...swipeProps}
         style={swipeStyle}
         onClick={(e) => e.stopPropagation()}
-        className="yap-sheet-enter w-full max-w-[480px] rounded-t-[24px] border-t border-[#27272a] bg-[#141418] px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px]"
+        className="yap-sheet-enter w-full max-w-[480px] rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px]"
       >
-        <div className="mx-auto mb-[14px] h-[4px] w-[38px] rounded-full bg-[#3f3f46]" />
+        <div className="mx-auto mb-[14px] h-[4px] w-[38px] rounded-full bg-yap-pill" />
 
-        <div className="mb-[12px] flex items-center gap-[12px] border-b border-[#242427] pb-[14px]">
+        <div className="mb-[12px] flex items-center gap-[12px] border-b border-yap-border pb-[14px]">
           <TrackArtwork path={track.path} active size={46} iconSize={20} rounded="rounded-[10px]" />
           <div className="min-w-0 flex-1">
-            <p className="m-0 truncate text-[16px] font-medium text-[#fafafa]">{track.name}</p>
-            <p className="m-0 truncate text-[13px] text-[#a1a1aa]">{artistText}</p>
+            <p className="m-0 truncate text-[16px] font-medium text-yap-text">{track.name}</p>
+            <p className="m-0 truncate text-[13px] text-yap-muted">{artistText}</p>
           </div>
         </div>
 
@@ -75,18 +75,18 @@ export function TrackContextSheet() {
               toast.info('Добавлено в очередь');
               closeAll();
             }}
-            className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-[#fafafa] hover:bg-[#1c1c1f]"
+            className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
           >
-            <IconQueue size={20} className="text-[#a1a1aa]" />
+            <IconQueue size={20} className="text-yap-muted" />
             <span>Добавить в очередь</span>
           </button>
 
           <button
             type="button"
             onClick={() => openAddToPlaylist(track)}
-            className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-[#fafafa] hover:bg-[#1c1c1f]"
+            className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
           >
-            <IconPlaylist size={20} className="text-[#a1a1aa]" />
+            <IconPlaylist size={20} className="text-yap-muted" />
             <span>Добавить в плейлист</span>
           </button>
 
@@ -97,9 +97,9 @@ export function TrackContextSheet() {
                 closeAll();
                 void navigate({ to: '/albums/$albumId', params: { albumId: track.albumId } });
               }}
-              className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-[#fafafa] hover:bg-[#1c1c1f]"
+              className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
             >
-              <IconAlbum size={20} className="text-[#a1a1aa]" />
+              <IconAlbum size={20} className="text-yap-muted" />
               <span>Перейти к альбому</span>
             </button>
           )}
@@ -114,9 +114,9 @@ export function TrackContextSheet() {
                   params: { artistId: track.artists[0] },
                 });
               }}
-              className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-[#fafafa] hover:bg-[#1c1c1f]"
+              className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
             >
-              <IconUser size={20} className="text-[#a1a1aa]" />
+              <IconUser size={20} className="text-yap-muted" />
               <span>Перейти к исполнителю</span>
             </button>
           )}
@@ -124,9 +124,9 @@ export function TrackContextSheet() {
           <button
             type="button"
             onClick={() => openEdit(track)}
-            className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-[#fafafa] hover:bg-[#1c1c1f]"
+            className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
           >
-            <IconEdit size={20} className="text-[#a1a1aa]" />
+            <IconEdit size={20} className="text-yap-muted" />
             <span>Редактировать теги</span>
           </button>
 
@@ -136,18 +136,18 @@ export function TrackContextSheet() {
               closeAll();
               void navigate({ to: '/file-info' });
             }}
-            className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-[#fafafa] hover:bg-[#1c1c1f]"
+            className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
           >
-            <IconTrack size={20} className="text-[#a1a1aa]" />
+            <IconTrack size={20} className="text-yap-muted" />
             <span>О файле</span>
           </button>
 
           <button
             type="button"
             onClick={() => void handleTrash()}
-            className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-[#fca5a5] hover:bg-[#1c1c1f]"
+            className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-danger-text hover:bg-yap-hover"
           >
-            <IconTrash size={20} className="text-[#fca5a5]" />
+            <IconTrash size={20} className="text-yap-danger-text" />
             <span>В корзину</span>
           </button>
         </div>

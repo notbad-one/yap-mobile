@@ -92,18 +92,18 @@ function FileInfoPage() {
       style={swipeStyle}
       className="flex h-full flex-col justify-between px-[16px] pb-[max(18px,env(safe-area-inset-bottom))] pt-[6px]"
     >
-      <div className="mx-auto mb-[4px] h-[4px] w-[36px] flex-none rounded-full bg-[#27272a]" />
+      <div className="mx-auto mb-[4px] h-[4px] w-[36px] flex-none rounded-full bg-yap-elevated" />
       <div className="flex h-[44px] flex-none items-center justify-between">
         <div className="flex items-center gap-[10px]">
           <button
             type="button"
             aria-label="Свернуть плеер"
             onClick={() => void navigate({ to: getLastLibraryPath(), replace: true })}
-            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-[#101012]/65 text-[#fafafa] hover:bg-[#1c1c1f]"
+            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-yap-surface/65 text-yap-text hover:bg-yap-hover"
           >
             <IconChevronDown size={20} />
           </button>
-          <h1 className="m-0 text-[18px] font-medium text-[#fafafa]">О файле</h1>
+          <h1 className="m-0 text-[18px] font-medium text-yap-text">О файле</h1>
         </div>
 
         <button
@@ -112,7 +112,7 @@ function FileInfoPage() {
           onClick={() => {
             if (currentTrack) openEdit(currentTrack);
           }}
-          className="flex h-[36px] items-center gap-[6px] rounded-full border border-[#27272a] bg-[#18181b] px-[14px] text-[13px] font-medium text-[#fafafa] hover:bg-[#27272a] disabled:opacity-50"
+          className="flex h-[36px] items-center gap-[6px] rounded-full border border-yap-border-strong bg-yap-window px-[14px] text-[13px] font-medium text-yap-text hover:bg-yap-elevated disabled:opacity-50"
         >
           <IconEdit size={13} />
           <span>Теги</span>
@@ -120,78 +120,78 @@ function FileInfoPage() {
       </div>
 
       <div className="my-[10px] flex min-h-0 flex-1 flex-col gap-[10px] overflow-y-auto [scrollbar-width:none]">
-        <div className="flex items-center gap-[12px] rounded-[14px] border border-[#1c1c1f] bg-[#101012] p-[12px]">
+        <div className="flex items-center gap-[12px] rounded-[14px] border border-yap-border bg-yap-surface p-[12px]">
           <TrackArtwork path={currentTrackPath} active size={42} iconSize={20} />
           <div className="min-w-0 flex-1">
-            <p className="m-0 truncate text-[15px] font-medium text-[#fafafa]">{title}</p>
-            <p className="m-0 truncate text-[12px] text-[#a1a1aa]">{subtitle || '—'}</p>
+            <p className="m-0 truncate text-[15px] font-medium text-yap-text">{title}</p>
+            <p className="m-0 truncate text-[12px] text-yap-muted">{subtitle || '—'}</p>
           </div>
         </div>
 
-        <section className="flex flex-col gap-[12px] rounded-[16px] border border-[#1c1c1f] bg-[#101012] p-[16px]">
-          <h2 className="m-0 text-[15px] font-medium text-[#fafafa]">Аудиопоток</h2>
+        <section className="flex flex-col gap-[12px] rounded-[16px] border border-yap-border bg-yap-surface p-[16px]">
+          <h2 className="m-0 text-[15px] font-medium text-yap-text">Аудиопоток</h2>
           <div className="grid grid-cols-3 gap-[8px]">
-            <div className="flex flex-col items-center justify-center rounded-[12px] border border-[#2f4bbe]/30 bg-[#141418] p-[10px]">
-              <span className="text-[15px] font-medium text-[#6e8bf5]">{formatLabel}</span>
-              <span className="text-[11px] text-[#a1a1aa]">Формат</span>
+            <div className="flex flex-col items-center justify-center rounded-[12px] border border-yap-accent/30 bg-yap-surface-alt p-[10px]">
+              <span className="text-[15px] font-medium text-yap-accent-light">{formatLabel}</span>
+              <span className="text-[11px] text-yap-muted">Формат</span>
             </div>
-            <div className="flex flex-col items-center justify-center rounded-[12px] border border-[#2f4bbe]/30 bg-[#141418] p-[10px]">
-              <span className="text-[15px] font-medium text-[#6e8bf5]">{bitDepthLabel}</span>
-              <span className="text-[11px] text-[#a1a1aa]">Разрядность</span>
+            <div className="flex flex-col items-center justify-center rounded-[12px] border border-yap-accent/30 bg-yap-surface-alt p-[10px]">
+              <span className="text-[15px] font-medium text-yap-accent-light">{bitDepthLabel}</span>
+              <span className="text-[11px] text-yap-muted">Разрядность</span>
             </div>
-            <div className="flex flex-col items-center justify-center rounded-[12px] border border-[#2f4bbe]/30 bg-[#141418] p-[10px]">
-              <span className="text-[15px] font-medium text-[#6e8bf5]">{sampleRateLabel}</span>
-              <span className="text-[11px] text-[#a1a1aa]">Частота</span>
+            <div className="flex flex-col items-center justify-center rounded-[12px] border border-yap-accent/30 bg-yap-surface-alt p-[10px]">
+              <span className="text-[15px] font-medium text-yap-accent-light">{sampleRateLabel}</span>
+              <span className="text-[11px] text-yap-muted">Частота</span>
             </div>
           </div>
 
           <div className="flex flex-col gap-[8px] text-[13px]">
             <div className="flex justify-between">
-              <span className="text-[#a1a1aa]">Битрейт</span>
-              <span className="text-[#fafafa]">
+              <span className="text-yap-muted">Битрейт</span>
+              <span className="text-yap-text">
                 {audioInfo?.bitrateKbps ? `${audioInfo.bitrateKbps} kbps` : '—'}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#a1a1aa]">Кодек</span>
-              <span className="text-[#fafafa]">{audioInfo?.codec ?? formatLabel}</span>
+              <span className="text-yap-muted">Кодек</span>
+              <span className="text-yap-text">{audioInfo?.codec ?? formatLabel}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#a1a1aa]">Длительность</span>
-              <span className="text-[#fafafa]">
+              <span className="text-yap-muted">Длительность</span>
+              <span className="text-yap-text">
                 {currentTrack?.duration ? formatPlaybackTime(currentTrack.duration) : '—'}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#a1a1aa]">Размер файла</span>
-              <span className="text-[#fafafa]">
+              <span className="text-yap-muted">Размер файла</span>
+              <span className="text-yap-text">
                 {fileInfo?.size ? formatFileSize(fileInfo.size) : '—'}
               </span>
             </div>
           </div>
         </section>
 
-        <section className="flex flex-col gap-[10px] rounded-[16px] border border-[#1c1c1f] bg-[#101012] p-[16px] text-[13px]">
-          <h2 className="m-0 text-[15px] font-medium text-[#fafafa]">Метаданные и теги</h2>
+        <section className="flex flex-col gap-[10px] rounded-[16px] border border-yap-border bg-yap-surface p-[16px] text-[13px]">
+          <h2 className="m-0 text-[15px] font-medium text-yap-text">Метаданные и теги</h2>
           <div className="flex justify-between">
-            <span className="text-[#a1a1aa]">Альбом</span>
-            <span className="text-[#fafafa]">{currentTrack?.album ?? '—'}</span>
+            <span className="text-yap-muted">Альбом</span>
+            <span className="text-yap-text">{currentTrack?.album ?? '—'}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[#a1a1aa]">Год</span>
-            <span className="text-[#fafafa]">{currentTrack?.year ?? '—'}</span>
+            <span className="text-yap-muted">Год</span>
+            <span className="text-yap-text">{currentTrack?.year ?? '—'}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[#a1a1aa]">Жанр</span>
-            <span className="text-[#fafafa]">{currentTrack?.genre ?? '—'}</span>
+            <span className="text-yap-muted">Жанр</span>
+            <span className="text-yap-text">{currentTrack?.genre ?? '—'}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[#a1a1aa]">Номер трека</span>
-            <span className="text-[#fafafa]">{currentTrack?.trackNumber ?? '—'}</span>
+            <span className="text-yap-muted">Номер трека</span>
+            <span className="text-yap-text">{currentTrack?.trackNumber ?? '—'}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[#a1a1aa]">ReplayGain</span>
-            <span className="text-[#fafafa]">
+            <span className="text-yap-muted">ReplayGain</span>
+            <span className="text-yap-text">
               {currentTrack?.replayGainDb !== null && currentTrack?.replayGainDb !== undefined
                 ? `${currentTrack.replayGainDb.toFixed(1)} dB`
                 : '—'}
@@ -199,12 +199,12 @@ function FileInfoPage() {
           </div>
         </section>
 
-        <section className="flex flex-col gap-[6px] rounded-[16px] border border-[#1c1c1f] bg-[#101012] p-[16px]">
+        <section className="flex flex-col gap-[6px] rounded-[16px] border border-yap-border bg-yap-surface p-[16px]">
           <div className="flex items-center gap-[8px]">
-            <IconFolder size={16} className="text-[#2f4bbe]" />
-            <span className="text-[14px] font-medium text-[#fafafa]">Расположение файла</span>
+            <IconFolder size={16} className="text-yap-accent" />
+            <span className="text-[14px] font-medium text-yap-text">Расположение файла</span>
           </div>
-          <p className="m-0 break-all text-[12px] text-[#a1a1aa]">
+          <p className="m-0 break-all text-[12px] text-yap-muted">
             {currentTrackPath ?? '—'}
           </p>
         </section>

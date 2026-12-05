@@ -3,7 +3,10 @@ import { render } from 'preact';
 import { listenForCatalogChanges } from '@/hooks/useLibrary';
 import { routeTree } from './routeTree.gen';
 import { startStores } from '@/stores';
+import { initThemeSync } from '@/utils/theme';
 import './styles.css';
+
+initThemeSync();
 
 const router = createRouter({ routeTree });
 

@@ -9,6 +9,7 @@ type SettingsState = Settings & {
   geniusConfigured: boolean;
   disabledTools: ToolName[];
   setHydrated: (hydrated: boolean) => void;
+  setTheme: (theme: Settings['theme']) => void;
   setOnboardingCompleted: (completed: boolean) => void;
   setShowAudioInfo: (enabled: boolean) => void;
   setSeparateVideoLyrics: (enabled: boolean) => void;
@@ -51,9 +52,28 @@ const readOnboardingFlag = () => {
   }
 };
 
+const readThemePreference = (): Settings['theme'] => {
+  try {
+    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('yap-theme-mode') : null;
+    if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'system';
+};
+
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   hydrated: !isTauri(),
   setHydrated: (hydrated) => set({ hydrated }),
+  theme: readThemePreference(),
+  setTheme: (theme) => {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('yap-theme-mode', theme);
+    } catch {
+      // ignore storage errors
+    }
+    set({ theme });
+  },
   onboardingCompleted: readOnboardingFlag(),
   setOnboardingCompleted: (onboardingCompleted) => {
     try {
@@ -140,7 +160,7 @@ export const geniusReady = (settings: SettingsState) => settings.geniusConfigure
 export const settingsStoreHandler = isTauri()
   ? createTauriStore('settings', useSettingsStore, {
       saveOnChange: true,
-      filterKeys: ['showAudioInfo', 'separateVideoLyrics', 'suspendHiddenVideo', 'lyricaEnabled', 'musicFolders', 'volumeNormLevel', 'volumeNormEnabled', 'volumeGesture', 'volumeGestureEnabled', 'restartOnPrevious', 'pauseOnDisconnect', 'onboardingCompleted', 'resolverUrl', 'resolverMode', 'resolverSources', 'metadataSource', 'showExternalAlbumTracks', 'lyricsSource', 'transitions'],
+      filterKeys: ['theme', 'showAudioInfo', 'separateVideoLyrics', 'suspendHiddenVideo', 'lyricaEnabled', 'musicFolders', 'volumeNormLevel', 'volumeNormEnabled', 'volumeGesture', 'volumeGestureEnabled', 'restartOnPrevious', 'pauseOnDisconnect', 'onboardingCompleted', 'resolverUrl', 'resolverMode', 'resolverSources', 'metadataSource', 'showExternalAlbumTracks', 'lyricsSource', 'transitions'],
       filterKeysStrategy: 'pick',
     })
   : { start: async () => undefined };

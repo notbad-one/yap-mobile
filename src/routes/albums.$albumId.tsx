@@ -60,7 +60,7 @@ function AlbumDetailPage() {
           type="button"
           aria-label="Назад"
           onClick={() => router.history.back()}
-          className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-[#101012] text-[#fafafa] hover:bg-[#1c1c1f]"
+          className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover"
         >
           <IconChevronLeft size={20} />
         </button>
@@ -74,12 +74,12 @@ function AlbumDetailPage() {
           size={188}
           iconSize={54}
           rounded="rounded-[20px]"
-          className="!bg-[#14182b]"
+          className="!bg-yap-artwork-active"
         />
       </div>
 
       <div className="flex flex-col gap-[8px]">
-        <h1 className="m-0 text-[22px] font-semibold leading-[1.2] text-[#fafafa]">
+        <h1 className="m-0 text-[22px] font-semibold leading-[1.2] text-yap-text">
           {albumTitle}
         </h1>
 
@@ -94,12 +94,12 @@ function AlbumDetailPage() {
             }
             className="flex w-fit items-center gap-[8px] rounded-[10px] py-[2px] text-left"
           >
-            <TrackArtwork path={null} kind="artist" size={28} iconSize={14} rounded="rounded-[6px]" className="!bg-[#18181d]" />
-            <span className="text-[13px] font-medium text-[#fafafa]">{artistName}</span>
+            <TrackArtwork path={null} kind="artist" size={28} iconSize={14} rounded="rounded-[6px]" className="!bg-yap-artwork" />
+            <span className="text-[13px] font-medium text-yap-text">{artistName}</span>
           </button>
         )}
 
-        <p className="m-0 text-[12px] text-[#a1a1aa]">
+        <p className="m-0 text-[12px] text-yap-muted">
           {['Альбом', year, formatTrackCount(tracks.length), totalMinutes > 0 ? `${totalMinutes} мин` : null]
             .filter(Boolean)
             .join(' · ')}
@@ -109,7 +109,7 @@ function AlbumDetailPage() {
           <button
             type="button"
             onClick={() => void handleAddToQueue()}
-            className="flex h-[32px] items-center gap-[6px] rounded-full border border-[#27272a] bg-[#1c1c1f] px-[12px] text-[13px] font-normal text-[#fafafa] hover:bg-[#27272a]"
+            className="flex h-[32px] items-center gap-[6px] rounded-full border border-yap-border-strong bg-yap-hover px-[12px] text-[13px] font-normal text-yap-text hover:bg-yap-elevated"
           >
             <IconQueue size={15} />
             <span>В очередь</span>
@@ -120,7 +120,7 @@ function AlbumDetailPage() {
               type="button"
               aria-label="Перемешать"
               onClick={handleShuffle}
-              className="flex h-[36px] w-[36px] items-center justify-center rounded-full text-[#a1a1aa] hover:bg-[#1c1c1f] hover:text-[#fafafa]"
+              className="flex h-[36px] w-[36px] items-center justify-center rounded-full text-yap-muted hover:bg-yap-hover hover:text-yap-text"
             >
               <IconShuffle size={18} />
             </button>
@@ -128,7 +128,7 @@ function AlbumDetailPage() {
               type="button"
               aria-label="Воспроизвести альбом"
               onClick={handlePlayAll}
-              className="flex h-[42px] w-[42px] items-center justify-center rounded-full bg-[#2f4bbe] text-[#fafafa] hover:bg-[#3d5acb]"
+              className="flex h-[42px] w-[42px] items-center justify-center rounded-full bg-yap-accent text-white hover:bg-yap-accent-hover"
             >
               <IconPlay size={18} className="ml-[2px]" />
             </button>
@@ -137,7 +137,7 @@ function AlbumDetailPage() {
       </div>
 
       {!tracksResult ? (
-        <div className="flex justify-center py-[32px] text-[#a1a1aa]">
+        <div className="flex justify-center py-[32px] text-yap-muted">
           <span className="kit-spinner" />
         </div>
       ) : (

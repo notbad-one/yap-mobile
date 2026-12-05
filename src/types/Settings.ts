@@ -26,9 +26,11 @@ export type ResolverMode = 'off' | 'local' | 'remote';
 export type MetadataSource = 'auto' | 'ommr' | 'itunes' | 'musicBrainz' | 'genius' | 'off';
 export type LyricsSource = 'auto' | 'local' | import('@/utils/lyrica').LyricaProvider | 'genius';
 export type ToolName = 'yt-dlp' | 'ffmpeg' | 'ommr' | 'lyrica' | 'genius';
+export type ThemeMode = 'system' | 'light' | 'dark';
 export type VolumeGestureBinding = { modifiers: number; key: string | null };
 
 export type Settings = {
+  theme: ThemeMode;
   metadataSource: MetadataSource;
   showExternalAlbumTracks: boolean;
   lyricsSource: LyricsSource;

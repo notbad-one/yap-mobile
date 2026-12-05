@@ -101,12 +101,12 @@ function ArtistsPage() {
       />
 
       {!result ? (
-        <div className="flex justify-center py-[48px] text-[#a1a1aa]">
+        <div className="flex justify-center py-[48px] text-yap-muted">
           <span className="kit-spinner text-[22px]" />
         </div>
       ) : sorted.length === 0 ? (
-        <div className="rounded-[14px] border border-[#1c1c1f] bg-[#101012] p-[24px] text-center">
-          <p className="m-0 text-[14px] text-[#a1a1aa]">Исполнители не найдены</p>
+        <div className="rounded-[14px] border border-yap-border bg-yap-surface p-[24px] text-center">
+          <p className="m-0 text-[14px] text-yap-muted">Исполнители не найдены</p>
         </div>
       ) : layout === 'grid' ? (
         <VirtualList
@@ -124,13 +124,13 @@ function ArtistsPage() {
                 onClick={() =>
                   void navigate({ to: '/artists/$artistId', params: { artistId: artist.id } })
                 }
-                className="yap-grid-card flex w-full flex-col items-center justify-center gap-[10px] rounded-[14px] border border-[#1c1c20] bg-[#101012] px-[14px] pb-[14px] pt-[16px] text-center hover:bg-[#1c1c1f] active:opacity-80"
+                className="yap-grid-card flex w-full flex-col items-center justify-center gap-[10px] rounded-[14px] border border-yap-border bg-yap-surface px-[14px] pb-[14px] pt-[16px] text-center hover:bg-yap-hover active:opacity-80"
               >
                 <div
                   className={`flex aspect-square w-full max-w-[136px] items-center justify-center overflow-hidden rounded-full border ${
                     active
-                      ? 'border-[#2f4bbe]/45 bg-[#14182b]'
-                      : 'border-[#27272c] bg-[#1c1c20]'
+                      ? 'border-yap-accent/45 bg-yap-artwork-active'
+                      : 'border-yap-border-strong bg-yap-hover'
                   }`}
                 >
                   <TrackArtwork
@@ -141,14 +141,14 @@ function ArtistsPage() {
                     iconSize={46}
                     rounded="rounded-full"
                     lazy={false}
-                    className={`!h-full !w-full ${active ? '!bg-[#14182b]' : '!bg-[#1c1c20]'}`}
+                    className={`!h-full !w-full ${active ? '!bg-yap-artwork-active' : '!bg-yap-hover'}`}
                   />
                 </div>
                 <div className="flex h-[38px] w-full min-w-0 flex-col justify-center gap-[3px]">
-                  <p className="m-0 truncate text-[14px] font-medium leading-[1.21] text-[#fafafa]">
+                  <p className="m-0 truncate text-[14px] font-medium leading-[1.21] text-yap-text">
                     {artist.name}
                   </p>
-                  <p className="m-0 truncate text-[11px] font-normal leading-[1.21] text-[#a1a1aa]">
+                  <p className="m-0 truncate text-[11px] font-normal leading-[1.21] text-yap-muted">
                     {artistSubtitle(artist.name, artist.trackCount)}
                   </p>
                 </div>
@@ -170,13 +170,13 @@ function ArtistsPage() {
                 onClick={() =>
                   void navigate({ to: '/artists/$artistId', params: { artistId: artist.id } })
                 }
-                className="yap-list-item flex h-[58px] w-full items-center gap-[12px] rounded-[12px] bg-[#101012] px-[10px] py-[8px] text-left hover:bg-[#1c1c1f] active:opacity-80"
+                className="yap-list-item flex h-[58px] w-full items-center gap-[12px] rounded-[12px] bg-yap-surface px-[10px] py-[8px] text-left hover:bg-yap-hover active:opacity-80"
               >
                 <div
                   className={`flex h-[40px] w-[40px] flex-none items-center justify-center overflow-hidden rounded-full border ${
                     active
-                      ? 'border-[#2f4bbe]/45 bg-[#14182b]'
-                      : 'border-[#27272c] bg-[#1c1c20]'
+                      ? 'border-yap-accent/45 bg-yap-artwork-active'
+                      : 'border-yap-border-strong bg-yap-hover'
                   }`}
                 >
                   <TrackArtwork
@@ -187,18 +187,18 @@ function ArtistsPage() {
                     iconSize={18}
                     rounded="rounded-full"
                     lazy={false}
-                    className={`!h-full !w-full ${active ? '!bg-[#14182b]' : '!bg-[#1c1c20]'}`}
+                    className={`!h-full !w-full ${active ? '!bg-yap-artwork-active' : '!bg-yap-hover'}`}
                   />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="m-0 truncate text-[15px] font-medium leading-[1.21] text-[#fafafa]">
+                  <p className="m-0 truncate text-[15px] font-medium leading-[1.21] text-yap-text">
                     {artist.name}
                   </p>
-                  <p className="m-0 mt-[2px] truncate text-[12px] leading-[1.21] text-[#a1a1aa]">
+                  <p className="m-0 mt-[2px] truncate text-[12px] leading-[1.21] text-yap-muted">
                     {artistSubtitle(artist.name, artist.trackCount)}
                   </p>
                 </div>
-                <span className="flex-none text-[12px] text-[#a1a1aa]">
+                <span className="flex-none text-[12px] text-yap-muted">
                   {artist.trackCount} тр.
                 </span>
               </button>

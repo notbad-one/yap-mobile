@@ -33,7 +33,7 @@ export function SortDropdown<T extends string>({
 
   return (
     <div className="flex w-full items-center justify-between py-[4px]">
-      <p className="m-0 whitespace-nowrap text-[14px] font-normal text-[#a1a1aa]">
+      <p className="m-0 whitespace-nowrap text-[14px] font-normal text-yap-muted">
         {countLabel}
       </p>
 
@@ -41,12 +41,12 @@ export function SortDropdown<T extends string>({
         <button
           type="button"
           onClick={() => setOpen((prev) => !prev)}
-          className="flex h-[38px] items-center gap-[6px] rounded-[10px] border border-[#1c1c1f] bg-[#101012] px-[12px] text-[13px] font-normal text-[#fafafa] hover:bg-[#1c1c1f] active:scale-95"
+          className="flex h-[38px] items-center gap-[6px] rounded-[10px] border border-yap-border bg-yap-surface px-[12px] text-[13px] font-normal text-yap-text hover:bg-yap-hover active:scale-95"
         >
           <span className="whitespace-nowrap">{currentLabel}</span>
           <IconChevronDown
             size={15}
-            className={`text-[#a1a1aa] transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+            className={`text-yap-muted transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
           />
         </button>
 
@@ -55,14 +55,14 @@ export function SortDropdown<T extends string>({
             type="button"
             onClick={onToggleDirection}
             aria-label={descending ? 'По убыванию' : 'По возрастанию'}
-            className="flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border border-[#1c1c1f] bg-[#101012] text-[#a1a1aa] hover:bg-[#1c1c1f] hover:text-[#fafafa] active:scale-95"
+            className="flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border border-yap-border bg-yap-surface text-yap-muted hover:bg-yap-hover hover:text-yap-text active:scale-95"
           >
             {descending ? <IconArrowDown size={16} /> : <IconArrowUp size={16} />}
           </button>
         )}
 
         {open && (
-          <div className="yap-dropdown-enter absolute right-0 top-[calc(100%+6px)] z-30 min-w-[180px] rounded-[12px] border border-[#27272a] bg-[#18181b] p-[4px] shadow-xl">
+          <div className="yap-dropdown-enter absolute right-0 top-[calc(100%+6px)] z-30 min-w-[180px] rounded-[12px] border border-yap-border-strong bg-yap-window p-[4px] shadow-xl">
             {options.map((opt) => {
               const selected = opt.value === value;
               return (
@@ -75,8 +75,8 @@ export function SortDropdown<T extends string>({
                   }}
                   className={`flex w-full items-center justify-between rounded-[8px] px-[10px] py-[8px] text-left text-[13px] transition-colors ${
                     selected
-                      ? 'bg-[#2f4bbe] font-medium text-[#fafafa]'
-                      : 'text-[#fafafa] hover:bg-[#27272a]'
+                      ? 'bg-yap-accent font-medium text-white'
+                      : 'text-yap-text hover:bg-yap-elevated'
                   }`}
                 >
                   <span>{opt.label}</span>

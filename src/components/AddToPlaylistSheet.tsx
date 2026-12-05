@@ -54,15 +54,15 @@ export function AddToPlaylistSheet() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="yap-sheet-enter flex max-h-[80dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-[#27272a] bg-[#141418] px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
+        className="yap-sheet-enter flex max-h-[80dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
       >
         <div className="mb-[12px] flex items-center justify-between">
-          <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Добавить в плейлист</h2>
+          <h2 className="m-0 text-[16px] font-medium text-yap-text">Добавить в плейлист</h2>
           <button
             type="button"
             aria-label="Закрыть"
             onClick={closeAll}
-            className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-[#a1a1aa] hover:bg-[#27272a]"
+            className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-yap-muted hover:bg-yap-elevated"
           >
             <IconX size={18} />
           </button>
@@ -74,11 +74,11 @@ export function AddToPlaylistSheet() {
             value={newName}
             onInput={(e) => setNewName((e.target as HTMLInputElement).value)}
             placeholder="Новый плейлист..."
-            className="h-[42px] min-w-0 flex-1 rounded-[10px] border border-[#27272a] bg-[#101012] px-[12px] text-[14px] text-[#fafafa] outline-none focus:border-[#2f4bbe]"
+            className="h-[42px] min-w-0 flex-1 rounded-[10px] border border-yap-border-strong bg-yap-surface px-[12px] text-[14px] text-yap-text outline-none focus:border-yap-accent"
           />
           <button
             type="submit"
-            className="flex h-[42px] items-center gap-[6px] rounded-[10px] bg-[#2f4bbe] px-[14px] text-[13px] font-medium text-[#fafafa]"
+            className="flex h-[42px] items-center gap-[6px] rounded-[10px] bg-yap-accent px-[14px] text-[13px] font-medium text-white"
           >
             <IconPlusCircle size={16} />
             <span>Создать</span>
@@ -87,7 +87,7 @@ export function AddToPlaylistSheet() {
 
         <div className="flex min-h-0 flex-1 flex-col gap-[4px] overflow-y-auto [scrollbar-width:none]">
           {playlists.length === 0 ? (
-            <p className="py-[20px] text-center text-[13px] text-[#a1a1aa]">
+            <p className="py-[20px] text-center text-[13px] text-yap-muted">
               Пока нет плейлистов — создайте первый выше
             </p>
           ) : (
@@ -96,12 +96,12 @@ export function AddToPlaylistSheet() {
                 key={pl.id}
                 type="button"
                 onClick={() => void handleAdd(pl.id, pl.name)}
-                className="flex h-[52px] w-full items-center gap-[12px] rounded-[12px] bg-[#101012] px-[12px] text-left hover:bg-[#1c1c1f]"
+                className="flex h-[52px] w-full items-center gap-[12px] rounded-[12px] bg-yap-surface px-[12px] text-left hover:bg-yap-hover"
               >
-                <IconPlaylist size={20} className="flex-none text-[#2f4bbe]" />
+                <IconPlaylist size={20} className="flex-none text-yap-accent" />
                 <div className="min-w-0 flex-1">
-                  <p className="m-0 truncate text-[14px] font-medium text-[#fafafa]">{pl.name}</p>
-                  <p className="m-0 text-[12px] text-[#a1a1aa]">
+                  <p className="m-0 truncate text-[14px] font-medium text-yap-text">{pl.name}</p>
+                  <p className="m-0 text-[12px] text-yap-muted">
                     {formatTrackCount(pl.trackIds.length)}
                   </p>
                 </div>

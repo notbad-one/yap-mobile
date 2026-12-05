@@ -49,7 +49,7 @@ export function TrackArtwork({
       ref={containerRef}
       style={{ width: `${size}px`, height: `${size}px` }}
       className={`relative flex flex-none items-center justify-center overflow-hidden ${rounded} ${
-        active ? 'bg-[#181c29]' : 'bg-[#050506]'
+        active ? 'bg-yap-active-row' : 'bg-yap-artwork'
       } ${className}`}
     >
       {coverUrl ? (
@@ -62,7 +62,7 @@ export function TrackArtwork({
       ) : (
         <IconComponent
           size={iconSize}
-          className={active ? 'text-[#2f4bbe]' : 'text-[#a1a1aa]'}
+          className={active ? 'text-yap-accent' : 'text-yap-muted'}
         />
       )}
     </div>

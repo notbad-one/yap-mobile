@@ -59,24 +59,24 @@ function QueuePage() {
       style={swipeStyle}
       className="flex h-full flex-col justify-between px-[16px] pb-[max(18px,env(safe-area-inset-bottom))] pt-[6px]"
     >
-      <div className="mx-auto mb-[4px] h-[4px] w-[36px] flex-none rounded-full bg-[#27272a]" />
+      <div className="mx-auto mb-[4px] h-[4px] w-[36px] flex-none rounded-full bg-yap-elevated" />
       <div className="flex h-[44px] flex-none items-center justify-between">
         <div className="flex items-center gap-[10px]">
           <button
             type="button"
             aria-label="Свернуть плеер"
             onClick={() => void navigate({ to: getLastLibraryPath(), replace: true })}
-            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-[#101012]/65 text-[#fafafa] hover:bg-[#1c1c1f]"
+            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-yap-surface/65 text-yap-text hover:bg-yap-hover"
           >
             <IconChevronDown size={20} />
           </button>
-          <h1 className="m-0 text-[18px] font-medium text-[#fafafa]">Очередь</h1>
+          <h1 className="m-0 text-[18px] font-medium text-yap-text">Очередь</h1>
         </div>
 
         <button
           type="button"
           onClick={() => setEntries([])}
-          className="flex h-[32px] items-center gap-[6px] rounded-full border border-[#27272a] bg-[#18181b] px-[12px] text-[12px] font-medium text-[#a1a1aa] hover:text-[#fafafa]"
+          className="flex h-[32px] items-center gap-[6px] rounded-full border border-yap-border-strong bg-yap-window px-[12px] text-[12px] font-medium text-yap-muted hover:text-yap-text"
         >
           <IconTrash size={14} />
           <span>Очистить</span>
@@ -89,18 +89,18 @@ function QueuePage() {
       >
         {currentTrack && (
           <section className="flex flex-col gap-[6px]">
-            <span className="text-[12px] text-[#a1a1aa]">Сейчас играет</span>
-            <div className="flex h-[54px] items-center gap-[10px] rounded-[12px] border border-[#2f4bbe]/50 bg-[#181c29] px-[10px]">
+            <span className="text-[12px] text-yap-muted">Сейчас играет</span>
+            <div className="flex h-[54px] items-center gap-[10px] rounded-[12px] border border-yap-accent/50 bg-yap-active-row px-[10px]">
               <TrackArtwork path={currentTrack.path} active size={38} iconSize={18} />
               <div className="min-w-0 flex-1">
-                <p className="m-0 truncate text-[14px] font-medium text-[#6e8bf5]">
+                <p className="m-0 truncate text-[14px] font-medium text-yap-accent-light">
                   {currentTrack.name}
                 </p>
-                <p className="m-0 truncate text-[12px] text-[#a1a1aa]">
+                <p className="m-0 truncate text-[12px] text-yap-muted">
                   {currentTrack.artists.join(', ')}
                 </p>
               </div>
-              <span className="text-[12px] text-[#6e8bf5]">
+              <span className="text-[12px] text-yap-accent-light">
                 {currentTrack.duration ? formatPlaybackTime(currentTrack.duration) : '0:00'}
               </span>
             </div>
@@ -109,13 +109,13 @@ function QueuePage() {
 
         <section className="flex flex-col gap-[8px]">
           <div className="flex items-center justify-between">
-            <span className="text-[12px] text-[#a1a1aa]">
+            <span className="text-[12px] text-yap-muted">
               Далее в очереди · {formatTrackCount(upcomingCount || entries.length)}
             </span>
             <button
               type="button"
               onClick={toggleShuffle}
-              className="flex h-[30px] items-center gap-[6px] rounded-full border border-[#27272a] bg-[#141418] px-[10px] text-[12px] font-medium text-[#fafafa] hover:bg-[#1c1c1f]"
+              className="flex h-[30px] items-center gap-[6px] rounded-full border border-yap-border-strong bg-yap-surface-alt px-[10px] text-[12px] font-medium text-yap-text hover:bg-yap-hover"
             >
               <IconShuffle size={13} />
               <span>Перемешать</span>
@@ -123,7 +123,7 @@ function QueuePage() {
           </div>
 
           {entries.length === 0 ? (
-            <div className="rounded-[14px] border border-[#1c1c1f] bg-[#101012] p-[20px] text-center text-[13px] text-[#a1a1aa]">
+            <div className="rounded-[14px] border border-yap-border bg-yap-surface p-[20px] text-center text-[13px] text-yap-muted">
               Очередь пуста
             </div>
           ) : (
@@ -159,7 +159,7 @@ function QueuePage() {
                     lazyCover={false}
                     onClick={() => jumpToQueueItem(queueIndex + 1 + idx, generation)}
                     rightSlot={
-                      <div className="flex items-center gap-[8px] text-[#a1a1aa]">
+                      <div className="flex items-center gap-[8px] text-yap-muted">
                         <span className="text-[12px]">
                           {track.duration ? formatPlaybackTime(track.duration) : ''}
                         </span>

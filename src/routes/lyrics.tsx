@@ -201,14 +201,14 @@ function LyricsPage() {
       style={swipeStyle}
       className="flex h-full flex-col justify-between px-[16px] pb-[max(18px,env(safe-area-inset-bottom))] pt-[6px]"
     >
-      <div className="mx-auto mb-[4px] h-[4px] w-[36px] flex-none rounded-full bg-[#27272a]" />
+      <div className="mx-auto mb-[4px] h-[4px] w-[36px] flex-none rounded-full bg-yap-elevated" />
 
       <div className="flex h-[44px] flex-none items-center justify-between gap-[8px]">
         <button
           type="button"
           aria-label="Свернуть плеер"
           onClick={() => void navigate({ to: getLastLibraryPath(), replace: true })}
-          className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-full bg-[#101012]/65 text-[#fafafa] hover:bg-[#1c1c1f]"
+          className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-full bg-yap-surface/65 text-yap-text hover:bg-yap-hover"
         >
           <IconChevronDown size={20} />
         </button>
@@ -216,8 +216,8 @@ function LyricsPage() {
         <div className="flex min-w-0 flex-1 items-center gap-[10px]">
           <TrackArtwork path={currentTrackPath} active size={38} iconSize={16} />
           <div className="min-w-0 flex-1">
-            <p className="m-0 truncate text-[14px] font-medium text-[#fafafa]">{title}</p>
-            {artist && <p className="m-0 truncate text-[12px] text-[#a1a1aa]">{artist}</p>}
+            <p className="m-0 truncate text-[14px] font-medium text-yap-text">{title}</p>
+            {artist && <p className="m-0 truncate text-[12px] text-yap-muted">{artist}</p>}
           </div>
         </div>
 
@@ -226,7 +226,7 @@ function LyricsPage() {
           aria-label="Найти текст"
           disabled={fetching || !currentTrack}
           onClick={() => void handleFetchLyrics()}
-          className="flex h-[36px] w-[36px] flex-none items-center justify-center rounded-full bg-[#101012] text-[#fafafa] hover:bg-[#1c1c1f] disabled:opacity-50"
+          className="flex h-[36px] w-[36px] flex-none items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover disabled:opacity-50"
         >
           {fetching ? <span className="kit-spinner text-[14px]" /> : <IconRefresh size={16} />}
         </button>
@@ -239,34 +239,34 @@ function LyricsPage() {
             setEditorText(rawText);
             setEditorOpen(true);
           }}
-          className="flex h-[36px] w-[36px] flex-none items-center justify-center rounded-full bg-[#101012] text-[#fafafa] hover:bg-[#1c1c1f] disabled:opacity-50"
+          className="flex h-[36px] w-[36px] flex-none items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover disabled:opacity-50"
         >
           <IconEdit size={16} />
         </button>
       </div>
 
       {hasSynced && (
-        <div className="mt-[8px] flex flex-none items-center justify-between rounded-[12px] border border-[#1c1c20] bg-[#101012] px-[10px] py-[6px] text-[12px]">
-          <span className="text-[#a1a1aa]">Сдвиг: {offsetMs > 0 ? `+${offsetMs}` : offsetMs} мс</span>
+        <div className="mt-[8px] flex flex-none items-center justify-between rounded-[12px] border border-yap-border bg-yap-surface px-[10px] py-[6px] text-[12px]">
+          <span className="text-yap-muted">Сдвиг: {offsetMs > 0 ? `+${offsetMs}` : offsetMs} мс</span>
           <div className="flex items-center gap-[4px]">
             <button
               type="button"
               onClick={() => updateOffset(offsetMs - 200)}
-              className="rounded-[6px] bg-[#1c1c1f] px-[8px] py-[4px] text-[#fafafa]"
+              className="rounded-[6px] bg-yap-hover px-[8px] py-[4px] text-yap-text"
             >
               -200
             </button>
             <button
               type="button"
               onClick={() => updateOffset(0)}
-              className="rounded-[6px] bg-[#1c1c1f] px-[8px] py-[4px] text-[#a1a1aa]"
+              className="rounded-[6px] bg-yap-hover px-[8px] py-[4px] text-yap-muted"
             >
               0
             </button>
             <button
               type="button"
               onClick={() => updateOffset(offsetMs + 200)}
-              className="rounded-[6px] bg-[#1c1c1f] px-[8px] py-[4px] text-[#fafafa]"
+              className="rounded-[6px] bg-yap-hover px-[8px] py-[4px] text-yap-text"
             >
               +200
             </button>
@@ -274,17 +274,17 @@ function LyricsPage() {
         </div>
       )}
 
-      <div className="my-[10px] flex min-h-0 flex-1 flex-col overflow-y-auto rounded-[20px] border border-[#1c1c1f] bg-[#101012] px-[20px] py-[28px] [scrollbar-width:none]">
+      <div className="my-[10px] flex min-h-0 flex-1 flex-col overflow-y-auto rounded-[20px] border border-yap-border bg-yap-surface px-[20px] py-[28px] [scrollbar-width:none]">
         {lines.length === 0 ? (
           <div className="my-auto flex flex-col items-center gap-[12px] text-center">
-            <span className="text-[14px] text-[#a1a1aa]">Текст для этого трека не найден</span>
+            <span className="text-[14px] text-yap-muted">Текст для этого трека не найден</span>
             {currentTrack && (
               <div className="flex gap-[8px]">
                 <button
                   type="button"
                   disabled={fetching}
                   onClick={() => void handleFetchLyrics()}
-                  className="flex h-[38px] items-center gap-[6px] rounded-full bg-[#2f4bbe] px-[14px] text-[13px] font-medium text-[#fafafa]"
+                  className="flex h-[38px] items-center gap-[6px] rounded-full bg-yap-accent px-[14px] text-[13px] font-medium text-white"
                 >
                   {fetching ? <span className="kit-spinner text-[13px]" /> : <IconRefresh size={14} />}
                   <span>Найти в Genius</span>
@@ -295,7 +295,7 @@ function LyricsPage() {
                     setEditorText('');
                     setEditorOpen(true);
                   }}
-                  className="h-[38px] rounded-full border border-[#27272a] bg-[#18181b] px-[14px] text-[13px] font-medium text-[#fafafa]"
+                  className="h-[38px] rounded-full border border-yap-border-strong bg-yap-window px-[14px] text-[13px] font-medium text-yap-text"
                 >
                   Добавить вручную
                 </button>
@@ -318,8 +318,8 @@ function LyricsPage() {
                   }}
                   className={`m-0 text-center leading-[1.35] transition-colors ${
                     isActive
-                      ? 'text-[19px] font-semibold text-[#fafafa]'
-                      : 'text-[15px] font-normal text-[#a1a1aa] hover:text-[#fafafa]'
+                      ? 'text-[19px] font-semibold text-yap-text'
+                      : 'text-[15px] font-normal text-yap-muted hover:text-yap-text'
                   }`}
                 >
                   {line.text}
@@ -337,7 +337,7 @@ function LyricsPage() {
             aria-label="Перемешать"
             onClick={toggleShuffle}
             className={`flex h-[42px] w-[42px] items-center justify-center rounded-full ${
-              shuffle ? 'text-[#6e8bf5]' : 'text-[#a1a1aa]'
+              shuffle ? 'text-yap-accent-light' : 'text-yap-muted'
             }`}
           >
             <IconShuffle size={20} />
@@ -346,7 +346,7 @@ function LyricsPage() {
             type="button"
             aria-label="Предыдущий трек"
             onClick={playPrevious}
-            className="flex h-[48px] w-[48px] items-center justify-center rounded-full text-[#fafafa]"
+            className="flex h-[48px] w-[48px] items-center justify-center rounded-full text-yap-text"
           >
             <IconSkipBack size={26} />
           </button>
@@ -354,7 +354,7 @@ function LyricsPage() {
             type="button"
             aria-label={playing ? 'Пауза' : 'Воспроизвести'}
             onClick={() => setPlaying(!playing)}
-            className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-[#fafafa] text-[#050506]"
+            className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-yap-text text-yap-bg"
           >
             {playing ? <IconPause size={24} /> : <IconPlay size={24} className="ml-[2px]" />}
           </button>
@@ -362,7 +362,7 @@ function LyricsPage() {
             type="button"
             aria-label="Следующий трек"
             onClick={playNext}
-            className="flex h-[48px] w-[48px] items-center justify-center rounded-full text-[#fafafa]"
+            className="flex h-[48px] w-[48px] items-center justify-center rounded-full text-yap-text"
           >
             <IconSkipForward size={26} />
           </button>
@@ -371,7 +371,7 @@ function LyricsPage() {
             aria-label="Повтор"
             onClick={cycleRepeat}
             className={`flex h-[42px] w-[42px] items-center justify-center rounded-full ${
-              repeat !== 'off' ? 'text-[#6e8bf5]' : 'text-[#a1a1aa]'
+              repeat !== 'off' ? 'text-yap-accent-light' : 'text-yap-muted'
             }`}
           >
             <IconRepeat size={20} />
@@ -389,15 +389,15 @@ function LyricsPage() {
           <form
             onSubmit={(e) => void handleSaveEdited(e)}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[85dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-[#27272a] bg-[#141418] px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
+            className="flex max-h-[85dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
           >
             <div className="mb-[10px] flex items-center justify-between">
-              <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Редактор текста (.lrc)</h2>
+              <h2 className="m-0 text-[16px] font-medium text-yap-text">Редактор текста (.lrc)</h2>
               <button
                 type="button"
                 aria-label="Закрыть"
                 onClick={() => setEditorOpen(false)}
-                className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-[#a1a1aa]"
+                className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-yap-muted"
               >
                 <IconX size={18} />
               </button>
@@ -407,12 +407,12 @@ function LyricsPage() {
               rows={12}
               placeholder="[00:12.50] Строка текста..."
               onInput={(e) => setEditorText((e.target as HTMLTextAreaElement).value)}
-              className="mb-[12px] w-full flex-1 resize-none rounded-[12px] border border-[#27272a] bg-[#101012] p-[12px] font-mono text-[13px] text-[#fafafa] outline-none focus:border-[#2f4bbe]"
+              className="mb-[12px] w-full flex-1 resize-none rounded-[12px] border border-yap-border-strong bg-yap-surface p-[12px] font-mono text-[13px] text-yap-text outline-none focus:border-yap-accent"
             />
             <button
               type="submit"
               disabled={saving}
-              className="flex h-[46px] w-full items-center justify-center gap-[8px] rounded-[12px] bg-[#2f4bbe] text-[15px] font-medium text-[#fafafa] disabled:opacity-60"
+              className="flex h-[46px] w-full items-center justify-center gap-[8px] rounded-[12px] bg-yap-accent text-[15px] font-medium text-white disabled:opacity-60"
             >
               {saving && <span className="kit-spinner" />}
               <span>Сохранить текст</span>

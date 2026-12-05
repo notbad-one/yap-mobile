@@ -146,62 +146,62 @@ function SetupPage() {
       <main className="flex min-h-full flex-col items-center justify-between px-[16px] pb-[28px] pt-[24px]">
         <div className="flex flex-col items-center gap-[12px]">
           <img src="/assets/img-36f2d850.svg" alt="YAP" className="h-[75px] w-[200px] object-contain" />
-          <h1 className="m-0 text-center text-[24px] font-medium leading-[1.21] text-[#fafafa]">
+          <h1 className="m-0 text-center text-[24px] font-medium leading-[1.21] text-yap-text">
             Сканирование папки
           </h1>
-          <p className="m-0 max-w-[300px] text-center text-[13px] text-[#a1a1aa]">
+          <p className="m-0 max-w-[300px] text-center text-[13px] text-yap-muted">
             Индексируем локальные треки, обложки и теги FLAC / MP3
           </p>
         </div>
 
-        <div className="w-full rounded-[16px] border border-[#1c1c20] bg-[#101012] p-[18px_16px]">
+        <div className="w-full rounded-[16px] border border-yap-border bg-yap-surface p-[18px_16px]">
           <div className="mb-[14px] flex items-center gap-[8px]">
-            <IconFolder size={20} className="flex-none text-[#2f4bbe]" />
-            <p className="m-0 truncate text-[13px] font-medium text-[#fafafa]">
+            <IconFolder size={20} className="flex-none text-yap-accent" />
+            <p className="m-0 truncate text-[13px] font-medium text-yap-text">
               {scanningFolder}
             </p>
           </div>
 
           <div className="grid grid-cols-3 gap-[8px]">
-            <div className="flex h-[66px] flex-col items-center justify-center rounded-[12px] border border-[#1c1c20] bg-[#141418] p-[8px]">
-              <span className="text-[20px] font-medium text-[#6e8bf5]">{progress.current}</span>
-              <span className="text-[11px] text-[#a1a1aa]">Треков</span>
+            <div className="flex h-[66px] flex-col items-center justify-center rounded-[12px] border border-yap-border bg-yap-surface-alt p-[8px]">
+              <span className="text-[20px] font-medium text-yap-accent-light">{progress.current}</span>
+              <span className="text-[11px] text-yap-muted">Треков</span>
             </div>
-            <div className="flex h-[66px] flex-col items-center justify-center rounded-[12px] border border-[#1c1c20] bg-[#141418] p-[8px]">
-              <span className="text-[20px] font-medium text-[#6e8bf5]">
+            <div className="flex h-[66px] flex-col items-center justify-center rounded-[12px] border border-yap-border bg-yap-surface-alt p-[8px]">
+              <span className="text-[20px] font-medium text-yap-accent-light">
                 {progress.total ?? '—'}
               </span>
-              <span className="text-[11px] text-[#a1a1aa]">Всего</span>
+              <span className="text-[11px] text-yap-muted">Всего</span>
             </div>
-            <div className="flex h-[66px] flex-col items-center justify-center rounded-[12px] border border-[#1c1c20] bg-[#141418] p-[8px]">
-              <span className="text-[20px] font-medium text-[#6e8bf5]">
+            <div className="flex h-[66px] flex-col items-center justify-center rounded-[12px] border border-yap-border bg-yap-surface-alt p-[8px]">
+              <span className="text-[20px] font-medium text-yap-accent-light">
                 {progress.total ? `${progressPercent}%` : '...'}
               </span>
-              <span className="text-[11px] text-[#a1a1aa]">Готово</span>
+              <span className="text-[11px] text-yap-muted">Готово</span>
             </div>
           </div>
         </div>
 
-        <div className="w-full rounded-[16px] border border-[#27272a] bg-[#101012] p-[18px_16px]">
-          <p className="m-0 mb-[14px] text-center text-[13px] text-[#fafafa]">
+        <div className="w-full rounded-[16px] border border-yap-border-strong bg-yap-surface p-[18px_16px]">
+          <p className="m-0 mb-[14px] text-center text-[13px] text-yap-text">
             Поиск музыки в выбранной папке...
           </p>
 
           <div className="mb-[14px] flex items-center gap-[10px]">
-            <span className="text-[12px] text-[#a1a1aa]">{progress.current}</span>
-            <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-[#27272a]">
+            <span className="text-[12px] text-yap-muted">{progress.current}</span>
+            <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-yap-elevated">
               <div
-                className="h-full rounded-full bg-[#fafafa] transition-[width] duration-200"
+                className="h-full rounded-full bg-yap-text transition-[width] duration-200"
                 style={{ width: `${progress.total ? progressPercent : 35}%` }}
               />
             </div>
-            <span className="text-[12px] text-[#a1a1aa]">{progress.total ?? '...'}</span>
+            <span className="text-[12px] text-yap-muted">{progress.total ?? '...'}</span>
           </div>
 
           <button
             type="button"
             onClick={handleCancel}
-            className="flex h-[52px] w-full items-center justify-center gap-[8px] rounded-[14px] bg-[#dc2626] text-[15px] font-medium text-[#ffffff] transition-opacity hover:opacity-90"
+            className="flex h-[52px] w-full items-center justify-center gap-[8px] rounded-[14px] bg-yap-danger text-[15px] font-medium text-white transition-opacity hover:opacity-90"
           >
             <IconX size={20} />
             <span>Отмена</span>
@@ -227,14 +227,14 @@ function SetupPage() {
       <div className="flex flex-col items-center gap-[10px]">
         <img src="/assets/img-36f2d850.svg" alt="YAP" className="h-[75px] w-[200px] object-contain" />
         <div className="text-center">
-          <h1 className="m-0 text-[26px] font-semibold leading-[1.2] text-[#fafafa]">
+          <h1 className="m-0 text-[26px] font-semibold leading-[1.2] text-yap-text">
             Слушай музыку.
           </h1>
-          <p className="m-0 text-[26px] font-semibold leading-[1.2] text-[#2f4bbe]">
+          <p className="m-0 text-[26px] font-semibold leading-[1.2] text-yap-accent">
             Свободно.
           </p>
         </div>
-        <p className="m-0 max-w-[290px] text-center text-[13px] leading-[1.35] text-[#a1a1aa]">
+        <p className="m-0 max-w-[290px] text-center text-[13px] leading-[1.35] text-yap-muted">
           Локальный аудиоплеер без трекеров, рекламы и подписок
         </p>
       </div>
@@ -243,25 +243,25 @@ function SetupPage() {
         {FEATURES.map(({ title, description, Icon }) => (
           <div
             key={title}
-            className="flex flex-col gap-[8px] rounded-[14px] border border-[#1c1c20] bg-[#101012] p-[14px]"
+            className="flex flex-col gap-[8px] rounded-[14px] border border-yap-border bg-yap-surface p-[14px]"
           >
             <div className="flex items-center gap-[8px]">
-              <Icon size={18} className="flex-none text-[#2f4bbe]" />
-              <span className="text-[14px] font-medium text-[#fafafa]">{title}</span>
+              <Icon size={18} className="flex-none text-yap-accent" />
+              <span className="text-[14px] font-medium text-yap-text">{title}</span>
             </div>
-            <p className="m-0 text-[12px] leading-[1.35] text-[#a1a1aa]">{description}</p>
+            <p className="m-0 text-[12px] leading-[1.35] text-yap-muted">{description}</p>
           </div>
         ))}
       </div>
 
-      <div className="flex w-full flex-col gap-[14px] rounded-[16px] border border-[#1c1c20] bg-[#101012] p-[16px]">
-        <p className="m-0 text-center text-[13px] leading-[1.35] text-[#a1a1aa]">
+      <div className="flex w-full flex-col gap-[14px] rounded-[16px] border border-yap-border bg-yap-surface p-[16px]">
+        <p className="m-0 text-center text-[13px] leading-[1.35] text-yap-muted">
           Выберите папку с вашей локальной музыкой, чтобы собрать библиотеку
         </p>
         <button
           type="button"
           onClick={() => void handleSelectFolder()}
-          className="flex h-[50px] w-full items-center justify-center gap-[8px] rounded-[14px] bg-[#2f4bbe] text-[15px] font-medium text-[#fafafa] transition-colors hover:bg-[#3d5acb]"
+          className="flex h-[50px] w-full items-center justify-center gap-[8px] rounded-[14px] bg-yap-accent text-[15px] font-medium text-white transition-colors hover:bg-yap-accent-hover"
         >
           <IconFolder size={20} />
           <span>Выбрать папку</span>
@@ -272,7 +272,7 @@ function SetupPage() {
             setOnboardingCompleted(true);
             void navigate({ to: '/tracks', replace: true });
           }}
-          className="text-center text-[12px] text-[#a1a1aa] hover:text-[#fafafa]"
+          className="text-center text-[12px] text-yap-muted hover:text-yap-text"
         >
           Пропустить и перейти к плееру
         </button>

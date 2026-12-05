@@ -12,6 +12,35 @@
   --font-onest: 'Onest', ui-sans-serif, system-ui, sans-serif;
 }
 
+@theme inline {
+  --color-yap-bg: var(--yap-background);
+  --color-yap-surface: var(--yap-surface);
+  --color-yap-surface-alt: var(--yap-surface-alt);
+  --color-yap-window: var(--yap-window);
+  --color-yap-hover: var(--yap-hover);
+  --color-yap-elevated: var(--yap-elevated);
+  --color-yap-elevated-hover: var(--yap-elevated-hover);
+  --color-yap-border: var(--yap-border);
+  --color-yap-border-strong: var(--yap-border-strong);
+  --color-yap-text: var(--yap-text);
+  --color-yap-muted: var(--yap-muted);
+  --color-yap-placeholder: var(--yap-placeholder);
+  --color-yap-accent: var(--yap-accent);
+  --color-yap-accent-hover: var(--yap-accent-hover);
+  --color-yap-accent-light: var(--yap-accent-light);
+  --color-yap-search-accent: var(--yap-search-accent);
+  --color-yap-active-row: var(--yap-active-row);
+  --color-yap-artwork: var(--yap-artwork);
+  --color-yap-artwork-active: var(--yap-artwork-active);
+  --color-yap-artwork-player: var(--yap-artwork-player);
+  --color-yap-artwork-border: var(--yap-artwork-border);
+  --color-yap-danger: var(--yap-danger);
+  --color-yap-danger-soft: var(--yap-danger-soft);
+  --color-yap-danger-text: var(--yap-danger-text);
+  --color-yap-focus: var(--yap-focus);
+  --color-yap-pill: var(--yap-pill);
+}
+
 @layer base {
   :root {
     color-scheme: dark;
@@ -21,7 +50,8 @@
     --yap-window: #18181b;
     --yap-hover: #1c1c1f;
     --yap-elevated: #27272a;
-    --yap-border: #1c1c1f;
+    --yap-elevated-hover: #323236;
+    --yap-border: #1c1c20;
     --yap-border-strong: #27272a;
     --yap-text: #fafafa;
     --yap-muted: #a1a1aa;
@@ -31,8 +61,45 @@
     --yap-accent-light: #6e8bf5;
     --yap-search-accent: #3f5bd8;
     --yap-active-row: #181c29;
+    --yap-artwork: #18181d;
+    --yap-artwork-active: #14182b;
+    --yap-artwork-player: #111526;
+    --yap-artwork-border: #1c1c29;
     --yap-danger: #dc2626;
+    --yap-danger-soft: #2a1618;
+    --yap-danger-text: #fca5a5;
     --yap-focus: #9bb2ff;
+    --yap-pill: #3f3f46;
+  }
+
+  :root[data-theme='light'] {
+    color-scheme: light;
+    --yap-background: #f4f5f8;
+    --yap-surface: #ffffff;
+    --yap-surface-alt: #eef0f5;
+    --yap-window: #ffffff;
+    --yap-hover: #e8ebf2;
+    --yap-elevated: #e3e6ee;
+    --yap-elevated-hover: #d4d8e4;
+    --yap-border: #e2e5ed;
+    --yap-border-strong: #cfd4df;
+    --yap-text: #111318;
+    --yap-muted: #5b606e;
+    --yap-placeholder: #767c8a;
+    --yap-accent: #2f4bbe;
+    --yap-accent-hover: #253fa6;
+    --yap-accent-light: #2f4bbe;
+    --yap-search-accent: #2f4bbe;
+    --yap-active-row: #e8eeff;
+    --yap-artwork: #e6e8f0;
+    --yap-artwork-active: #dfe7ff;
+    --yap-artwork-player: #e8edff;
+    --yap-artwork-border: #c7d4ff;
+    --yap-danger: #dc2626;
+    --yap-danger-soft: #fee2e2;
+    --yap-danger-text: #b91c1c;
+    --yap-focus: #2f4bbe;
+    --yap-pill: #cbd5e1;
   }
 
   html,

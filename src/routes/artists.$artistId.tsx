@@ -66,7 +66,7 @@ function ArtistDetailPage() {
           type="button"
           aria-label="Назад"
           onClick={() => router.history.back()}
-          className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-[#101012] text-[#fafafa] hover:bg-[#1c1c1f]"
+          className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover"
         >
           <IconChevronLeft size={20} />
         </button>
@@ -74,14 +74,14 @@ function ArtistDetailPage() {
           type="button"
           aria-label="Дополнительно"
           onClick={() => setMenuOpen(true)}
-          className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-[#101012] text-[#fafafa] hover:bg-[#1c1c1f]"
+          className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover"
         >
           <IconMore size={18} />
         </button>
       </div>
 
       <div className="flex flex-col items-center gap-[8px] text-center">
-        <div className="flex h-[124px] w-[124px] items-center justify-center overflow-hidden rounded-full border border-[#2f4bbe]/45 bg-[#14182b]">
+        <div className="flex h-[124px] w-[124px] items-center justify-center overflow-hidden rounded-full border border-yap-accent/45 bg-yap-artwork-active">
           <TrackArtwork
             path={artist?.coverPath ?? tracks[0]?.path}
             kind="artist"
@@ -89,15 +89,15 @@ function ArtistDetailPage() {
             size={124}
             iconSize={44}
             rounded="rounded-full"
-            className="!h-full !w-full !bg-[#14182b]"
+            className="!h-full !w-full !bg-yap-artwork-active"
           />
         </div>
-        <h1 className="m-0 text-[22px] font-medium text-[#fafafa]">{artistName}</h1>
-        <p className="m-0 text-[12px] text-[#a1a1aa]">
+        <h1 className="m-0 text-[22px] font-medium text-yap-text">{artistName}</h1>
+        <p className="m-0 text-[12px] text-yap-muted">
           {artistAlbums.length} альбомов · {formatTrackCount(tracks.length)} · {totalPlays} воспроизведений
         </p>
         {genres.length > 0 && (
-          <p className="m-0 text-[11px] text-[#71717a]">{genres.join(', ')}</p>
+          <p className="m-0 text-[11px] text-yap-placeholder">{genres.join(', ')}</p>
         )}
       </div>
 
@@ -106,7 +106,7 @@ function ArtistDetailPage() {
           <button
             type="button"
             onClick={handleShuffleAll}
-            className="flex h-[34px] items-center gap-[6px] rounded-[18px] border border-[#27272a] bg-[#1c1c1f] px-[14px] text-[13px] font-normal text-[#fafafa] hover:bg-[#27272a]"
+            className="flex h-[34px] items-center gap-[6px] rounded-[18px] border border-yap-border-strong bg-yap-hover px-[14px] text-[13px] font-normal text-yap-text hover:bg-yap-elevated"
           >
             <IconShuffle size={15} />
             <span>Перемешать</span>
@@ -115,7 +115,7 @@ function ArtistDetailPage() {
           <button
             type="button"
             onClick={() => void handleQueueAll()}
-            className="flex h-[34px] items-center gap-[6px] rounded-[18px] border border-[#27272a] bg-[#1c1c1f] px-[14px] text-[13px] font-normal text-[#fafafa] hover:bg-[#27272a]"
+            className="flex h-[34px] items-center gap-[6px] rounded-[18px] border border-yap-border-strong bg-yap-hover px-[14px] text-[13px] font-normal text-yap-text hover:bg-yap-elevated"
           >
             <IconQueue size={15} />
             <span>В очередь</span>
@@ -128,7 +128,7 @@ function ArtistDetailPage() {
           onClick={() => {
             if (tracks.length > 0) playTrack(tracks[0], tracks);
           }}
-          className="flex h-[40px] w-[40px] items-center justify-center rounded-full bg-[#2f4bbe] text-[#fafafa] hover:bg-[#3d5acb]"
+          className="flex h-[40px] w-[40px] items-center justify-center rounded-full bg-yap-accent text-white hover:bg-yap-accent-hover"
         >
           <IconPlay size={17} className="ml-[2px]" />
         </button>
@@ -137,11 +137,11 @@ function ArtistDetailPage() {
       {artistAlbums.length > 0 && (
         <section className="flex flex-col gap-[8px]">
           <div className="flex items-center justify-between">
-            <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Альбомы</h2>
+            <h2 className="m-0 text-[16px] font-medium text-yap-text">Альбомы</h2>
             <button
               type="button"
               onClick={() => void navigate({ to: '/albums', search: { artist: artistName } })}
-              className="text-[12px] font-medium text-[#6e8bf5]"
+              className="text-[12px] font-medium text-yap-accent-light"
             >
               Показать все
             </button>
@@ -152,7 +152,7 @@ function ArtistDetailPage() {
                 key={al.id}
                 type="button"
                 onClick={() => void navigate({ to: '/albums/$albumId', params: { albumId: al.id } })}
-                className="flex w-[126px] flex-none flex-col gap-[6px] rounded-[12px] border border-[#1c1c20] bg-[#101012] p-[8px] pb-[10px] text-left hover:bg-[#1c1c1f] active:scale-[0.985]"
+                className="flex w-[126px] flex-none flex-col gap-[6px] rounded-[12px] border border-yap-border bg-yap-surface p-[8px] pb-[10px] text-left hover:bg-yap-hover active:scale-[0.985]"
               >
                 <TrackArtwork
                   path={al.coverPath}
@@ -161,13 +161,13 @@ function ArtistDetailPage() {
                   size={110}
                   iconSize={32}
                   rounded="rounded-[8px]"
-                  className={`!h-[106px] !w-[110px] ${idx === 0 ? '!bg-[#14182b]' : '!bg-[#18181d]'}`}
+                  className={`!h-[106px] !w-[110px] ${idx === 0 ? '!bg-yap-artwork-active' : '!bg-yap-artwork'}`}
                 />
                 <div className="min-w-0">
-                  <p className="m-0 truncate text-[12px] font-medium leading-[1.21] text-[#fafafa]">
+                  <p className="m-0 truncate text-[12px] font-medium leading-[1.21] text-yap-text">
                     {al.name}
                   </p>
-                  <p className="m-0 mt-[2px] truncate text-[10px] leading-[1.21] text-[#a1a1aa]">
+                  <p className="m-0 mt-[2px] truncate text-[10px] leading-[1.21] text-yap-muted">
                     {[al.year, formatTrackCount(al.trackCount)].filter(Boolean).join(' · ')}
                   </p>
                 </div>
@@ -179,11 +179,11 @@ function ArtistDetailPage() {
 
       <section className="flex flex-col gap-[6px]">
         <div className="flex items-center justify-between">
-          <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Локальные треки</h2>
-          <span className="text-[12px] text-[#a1a1aa]">{formatTrackCount(tracks.length)}</span>
+          <h2 className="m-0 text-[16px] font-medium text-yap-text">Локальные треки</h2>
+          <span className="text-[12px] text-yap-muted">{formatTrackCount(tracks.length)}</span>
         </div>
         {!tracksResult ? (
-          <div className="flex justify-center py-[24px] text-[#a1a1aa]">
+          <div className="flex justify-center py-[24px] text-yap-muted">
             <span className="kit-spinner" />
           </div>
         ) : (
@@ -217,19 +217,19 @@ function ArtistDetailPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="yap-sheet-enter w-full max-w-[480px] rounded-t-[24px] border-t border-[#27272a] bg-[#141418] px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[12px]"
+            className="yap-sheet-enter w-full max-w-[480px] rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[12px]"
           >
-            <div className="mx-auto mb-[10px] h-[4px] w-[36px] rounded-full bg-[#27272a]" />
+            <div className="mx-auto mb-[10px] h-[4px] w-[36px] rounded-full bg-yap-elevated" />
             <div className="mb-[12px] flex items-center justify-between">
               <div className="min-w-0">
-                <p className="m-0 truncate text-[16px] font-medium text-[#fafafa]">{artistName}</p>
-                <p className="m-0 text-[12px] text-[#a1a1aa]">{formatTrackCount(tracks.length)}</p>
+                <p className="m-0 truncate text-[16px] font-medium text-yap-text">{artistName}</p>
+                <p className="m-0 text-[12px] text-yap-muted">{formatTrackCount(tracks.length)}</p>
               </div>
               <button
                 type="button"
                 aria-label="Закрыть"
                 onClick={() => setMenuOpen(false)}
-                className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-[#a1a1aa] hover:bg-[#27272a]"
+                className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-yap-muted hover:bg-yap-elevated"
               >
                 <IconX size={18} />
               </button>
@@ -241,9 +241,9 @@ function ArtistDetailPage() {
                   setMenuOpen(false);
                   if (tracks.length > 0) playTrack(tracks[0], tracks);
                 }}
-                className="flex h-[46px] items-center gap-[12px] rounded-[12px] px-[10px] text-left text-[15px] text-[#fafafa] hover:bg-[#1c1c1f]"
+                className="flex h-[46px] items-center gap-[12px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >
-                <IconPlay size={18} className="text-[#a1a1aa]" />
+                <IconPlay size={18} className="text-yap-muted" />
                 <span>Воспроизвести всё</span>
               </button>
               <button
@@ -252,9 +252,9 @@ function ArtistDetailPage() {
                   setMenuOpen(false);
                   handleShuffleAll();
                 }}
-                className="flex h-[46px] items-center gap-[12px] rounded-[12px] px-[10px] text-left text-[15px] text-[#fafafa] hover:bg-[#1c1c1f]"
+                className="flex h-[46px] items-center gap-[12px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >
-                <IconShuffle size={18} className="text-[#a1a1aa]" />
+                <IconShuffle size={18} className="text-yap-muted" />
                 <span>Перемешать треки</span>
               </button>
               <button
@@ -263,9 +263,9 @@ function ArtistDetailPage() {
                   setMenuOpen(false);
                   void handleQueueAll();
                 }}
-                className="flex h-[46px] items-center gap-[12px] rounded-[12px] px-[10px] text-left text-[15px] text-[#fafafa] hover:bg-[#1c1c1f]"
+                className="flex h-[46px] items-center gap-[12px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >
-                <IconQueue size={18} className="text-[#a1a1aa]" />
+                <IconQueue size={18} className="text-yap-muted" />
                 <span>Добавить всё в очередь</span>
               </button>
               <button
@@ -274,9 +274,9 @@ function ArtistDetailPage() {
                   setMenuOpen(false);
                   void navigate({ to: '/albums', search: { artist: artistName } });
                 }}
-                className="flex h-[46px] items-center gap-[12px] rounded-[12px] px-[10px] text-left text-[15px] text-[#fafafa] hover:bg-[#1c1c1f]"
+                className="flex h-[46px] items-center gap-[12px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >
-                <IconAlbum size={18} className="text-[#a1a1aa]" />
+                <IconAlbum size={18} className="text-yap-muted" />
                 <span>Все альбомы исполнителя</span>
               </button>
             </div>

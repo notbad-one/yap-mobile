@@ -59,16 +59,16 @@ export function FolderPickerModal({ open, onClose, onSelect }: FolderPickerModal
       onClick={onClose}
     >
       <div
-        className="yap-sheet-enter flex max-h-[84dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-[#27272a] bg-[#141418] px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
+        className="yap-sheet-enter flex max-h-[84dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-[10px] flex flex-none items-center justify-between">
-          <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Выберите папку с музыкой</h2>
+          <h2 className="m-0 text-[16px] font-medium text-yap-text">Выберите папку с музыкой</h2>
           <button
             type="button"
             aria-label="Закрыть"
             onClick={onClose}
-            className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-[#a1a1aa] hover:bg-[#27272a] hover:text-[#fafafa]"
+            className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-yap-muted hover:bg-yap-elevated hover:text-yap-text"
           >
             <IconX size={18} />
           </button>
@@ -82,8 +82,8 @@ export function FolderPickerModal({ open, onClose, onSelect }: FolderPickerModal
               onClick={() => void loadDir(item.path)}
               className={`h-[30px] flex-none rounded-full border px-[12px] text-[12px] font-medium transition-colors ${
                 currentPath === item.path
-                  ? 'border-[#2f4bbe] bg-[#2f4bbe] text-[#fafafa]'
-                  : 'border-[#27272a] bg-[#101012] text-[#a1a1aa] hover:text-[#fafafa]'
+                  ? 'border-yap-accent bg-yap-accent text-white'
+                  : 'border-yap-border-strong bg-yap-surface text-yap-muted hover:text-yap-text'
               }`}
             >
               {item.label}
@@ -91,20 +91,20 @@ export function FolderPickerModal({ open, onClose, onSelect }: FolderPickerModal
           ))}
         </div>
 
-        <div className="mb-[10px] flex flex-none items-center gap-[8px] rounded-[10px] border border-[#1c1c20] bg-[#101012] px-[10px] py-[8px]">
+        <div className="mb-[10px] flex flex-none items-center gap-[8px] rounded-[10px] border border-yap-border bg-yap-surface px-[10px] py-[8px]">
           {listing?.parent && (
             <button
               type="button"
               aria-label="На уровень выше"
               onClick={() => void loadDir(listing.parent!)}
-              className="flex h-[28px] w-[28px] flex-none items-center justify-center rounded-[8px] bg-[#1c1c1f] text-[#fafafa] hover:bg-[#27272a]"
+              className="flex h-[28px] w-[28px] flex-none items-center justify-center rounded-[8px] bg-yap-hover text-yap-text hover:bg-yap-elevated"
             >
               <IconChevronLeft size={16} />
             </button>
           )}
           <div className="min-w-0 flex-1">
-            <p className="m-0 truncate text-[12px] font-medium text-[#fafafa]">{currentPath}</p>
-            <p className="m-0 text-[11px] text-[#a1a1aa]">
+            <p className="m-0 truncate text-[12px] font-medium text-yap-text">{currentPath}</p>
+            <p className="m-0 text-[11px] text-yap-muted">
               {listing
                 ? `Папок: ${listing.folders.length}${listing.audioCount > 0 ? ` · Аудиофайлов: ${listing.audioCount}` : ''}`
                 : 'Загрузка...'}
@@ -112,28 +112,28 @@ export function FolderPickerModal({ open, onClose, onSelect }: FolderPickerModal
           </div>
         </div>
 
-        <div className="mb-[12px] min-h-[180px] flex-1 overflow-y-auto rounded-[12px] border border-[#1c1c20] bg-[#101012] p-[6px] [scrollbar-width:none]">
+        <div className="mb-[12px] min-h-[180px] flex-1 overflow-y-auto rounded-[12px] border border-yap-border bg-yap-surface p-[6px] [scrollbar-width:none]">
           {loading ? (
-            <div className="flex h-[160px] items-center justify-center gap-[8px] text-[13px] text-[#a1a1aa]">
+            <div className="flex h-[160px] items-center justify-center gap-[8px] text-[13px] text-yap-muted">
               <span className="kit-spinner" />
               <span>Открываем директорию...</span>
             </div>
           ) : error ? (
             <div className="flex h-[160px] flex-col items-center justify-center gap-[8px] px-[12px] text-center">
-              <p className="m-0 text-[13px] text-[#fca5a5]">{error}</p>
+              <p className="m-0 text-[13px] text-yap-danger-text">{error}</p>
               <button
                 type="button"
                 onClick={() => void loadDir('/storage/emulated/0')}
-                className="h-[34px] rounded-[8px] bg-[#27272a] px-[14px] text-[12px] text-[#fafafa]"
+                className="h-[34px] rounded-[8px] bg-yap-elevated px-[14px] text-[12px] text-yap-text"
               >
                 В корень памяти
               </button>
             </div>
           ) : listing && listing.folders.length === 0 ? (
-            <div className="flex h-[160px] flex-col items-center justify-center gap-[4px] text-center text-[13px] text-[#a1a1aa]">
+            <div className="flex h-[160px] flex-col items-center justify-center gap-[4px] text-center text-[13px] text-yap-muted">
               <span>В этой папке нет подпапок</span>
               {listing.audioCount > 0 && (
-                <span className="text-[12px] text-[#6e8bf5]">
+                <span className="text-[12px] text-yap-accent-light">
                   Найдено аудиофайлов: {listing.audioCount}
                 </span>
               )}
@@ -145,10 +145,10 @@ export function FolderPickerModal({ open, onClose, onSelect }: FolderPickerModal
                   key={folder.path}
                   type="button"
                   onClick={() => void loadDir(folder.path)}
-                  className="flex h-[44px] w-full items-center gap-[10px] rounded-[10px] px-[10px] text-left transition-colors hover:bg-[#1c1c1f]"
+                  className="flex h-[44px] w-full items-center gap-[10px] rounded-[10px] px-[10px] text-left transition-colors hover:bg-yap-hover"
                 >
-                  <IconFolder size={18} className="flex-none text-[#2f4bbe]" />
-                  <span className="min-w-0 flex-1 truncate text-[14px] text-[#fafafa]">
+                  <IconFolder size={18} className="flex-none text-yap-accent" />
+                  <span className="min-w-0 flex-1 truncate text-[14px] text-yap-text">
                     {folder.name}
                   </span>
                 </button>
@@ -165,7 +165,7 @@ export function FolderPickerModal({ open, onClose, onSelect }: FolderPickerModal
             onSelect(listing.path);
             onClose();
           }}
-          className="h-[46px] w-full flex-none rounded-[12px] bg-[#2f4bbe] text-[14px] font-medium text-[#fafafa] transition-colors hover:bg-[#3d5acb] disabled:opacity-50"
+          className="h-[46px] w-full flex-none rounded-[12px] bg-yap-accent text-[14px] font-medium text-white transition-colors hover:bg-yap-accent-hover disabled:opacity-50"
         >
           Выбрать эту папку
         </button>

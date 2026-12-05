@@ -15,7 +15,7 @@ import { Switch } from '@/components/Switch';
 import { TrashModal } from '@/components/TrashModal';
 import { invalidateCatalog } from '@/hooks/useLibrary';
 import { useSettingsStore } from '@/stores/settingsStore';
-import type { MetadataSource, TransitionPreset, VolumeNormalizationLevel } from '@/types/Settings';
+import type { MetadataSource, ThemeMode, TransitionPreset, VolumeNormalizationLevel } from '@/types/Settings';
 import { geniusDisconnect, geniusError, geniusIsConfigured, geniusSaveToken } from '@/utils/genius';
 import { isTauri } from '@/utils/isTauri';
 import { parseMusic } from '@/utils/parseMusic';
@@ -25,6 +25,12 @@ import { importBrowserFiles, removeWebFolder } from '@/utils/webLibrary';
 export const Route = createFileRoute('/settings')({
   component: SettingsPage,
 });
+
+const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
+  { value: 'system', label: 'Системная' },
+  { value: 'light', label: 'Белая' },
+  { value: 'dark', label: 'Чёрная' },
+];
 
 const NORM_LEVELS: { value: VolumeNormalizationLevel; label: string }[] = [
   { value: 'quiet', label: 'Тихо' },
@@ -55,6 +61,8 @@ const METADATA_SOURCES: { value: MetadataSource; label: string }[] = [
 ];
 
 function SettingsPage() {
+  const theme = useSettingsStore((s) => s.theme);
+  const setTheme = useSettingsStore((s) => s.setTheme);
   const musicFolders = useSettingsStore((s) => s.musicFolders);
   const addMusicFolder = useSettingsStore((s) => s.addMusicFolder);
   const removeMusicFolder = useSettingsStore((s) => s.removeMusicFolder);
@@ -209,36 +217,65 @@ function SettingsPage() {
         className="hidden"
       />
 
-      <h1 className="m-0 text-[24px] font-medium text-[#fafafa]">Настройки</h1>
+      <h1 className="m-0 text-[24px] font-medium text-yap-text">Настройки</h1>
 
-      <section className="flex flex-col gap-[12px] rounded-[16px] border border-[#1c1c20] bg-[#101012] p-[16px]">
+      <section className="flex flex-col gap-[10px] rounded-[16px] border border-yap-border bg-yap-surface p-[16px]">
         <div>
-          <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Медиатека</h2>
-          <p className="m-0 mt-[4px] text-[12px] text-[#a1a1aa]">
+          <h2 className="m-0 text-[16px] font-medium text-yap-text">Тема оформления</h2>
+          <p className="m-0 mt-[4px] text-[12px] text-yap-muted">
+            Контраст панели состояния подстраивается под выбранную тему
+          </p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-[6px]">
+          {THEME_OPTIONS.map((opt) => {
+            const selected = theme === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setTheme(opt.value)}
+                className={`h-[38px] rounded-[10px] text-[13px] font-medium ${
+                  selected
+                    ? 'bg-yap-accent text-white'
+                    : 'border border-yap-border bg-yap-surface-alt text-yap-muted hover:text-yap-text'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-[12px] rounded-[16px] border border-yap-border bg-yap-surface p-[16px]">
+        <div>
+          <h2 className="m-0 text-[16px] font-medium text-yap-text">Медиатека</h2>
+          <p className="m-0 mt-[4px] text-[12px] text-yap-muted">
             Локальные папки, из которых сканируется музыка
           </p>
         </div>
 
         <div className="flex flex-col gap-[8px]">
           {musicFolders.length === 0 ? (
-            <div className="rounded-[12px] border border-[#1c1c20] bg-[#141418] p-[12px] text-[13px] text-[#a1a1aa]">
+            <div className="rounded-[12px] border border-yap-border bg-yap-surface-alt p-[12px] text-[13px] text-yap-muted">
               Папки ещё не добавлены
             </div>
           ) : (
             musicFolders.map((folder) => (
               <div
                 key={folder}
-                className="flex items-center justify-between gap-[10px] rounded-[12px] border border-[#1c1c20] bg-[#141418] px-[12px] py-[10px]"
+                className="flex items-center justify-between gap-[10px] rounded-[12px] border border-yap-border bg-yap-surface-alt px-[12px] py-[10px]"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-[10px]">
-                  <IconFolder size={18} className="flex-none text-[#2f4bbe]" />
-                  <p className="m-0 truncate text-[13px] font-medium text-[#fafafa]">{folder}</p>
+                  <IconFolder size={18} className="flex-none text-yap-accent" />
+                  <p className="m-0 truncate text-[13px] font-medium text-yap-text">{folder}</p>
                 </div>
                 <button
                   type="button"
                   aria-label={`Удалить папку ${folder}`}
                   onClick={() => handleRemoveFolder(folder)}
-                  className="flex h-[32px] w-[32px] flex-none items-center justify-center rounded-[8px] text-[#a1a1aa] hover:bg-[#27272a] hover:text-[#fca5a5]"
+                  className="flex h-[32px] w-[32px] flex-none items-center justify-center rounded-[8px] text-yap-muted hover:bg-yap-elevated hover:text-yap-danger-text"
                 >
                   <IconTrash size={16} />
                 </button>
@@ -252,7 +289,7 @@ function SettingsPage() {
             type="button"
             disabled={scanning}
             onClick={() => void handleAddFolder()}
-            className="flex h-[44px] items-center justify-center gap-[8px] rounded-[12px] bg-[#2f4bbe] text-[13px] font-medium text-[#fafafa] hover:bg-[#3d5acb] disabled:opacity-60"
+            className="flex h-[44px] items-center justify-center gap-[8px] rounded-[12px] bg-yap-accent text-[13px] font-medium text-white hover:bg-yap-accent-hover disabled:opacity-60"
           >
             <IconFolder size={16} />
             <span>Добавить папку</span>
@@ -262,7 +299,7 @@ function SettingsPage() {
             type="button"
             disabled={scanning}
             onClick={() => void handleScan()}
-            className="flex h-[44px] items-center justify-center gap-[8px] rounded-[12px] border border-[#27272a] bg-[#18181b] text-[13px] font-medium text-[#fafafa] hover:bg-[#27272a] disabled:opacity-60"
+            className="flex h-[44px] items-center justify-center gap-[8px] rounded-[12px] border border-yap-border-strong bg-yap-window text-[13px] font-medium text-yap-text hover:bg-yap-elevated disabled:opacity-60"
           >
             {scanning ? <span className="kit-spinner text-[14px]" /> : <IconRefresh size={16} />}
             <span>Сканировать</span>
@@ -273,46 +310,46 @@ function SettingsPage() {
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
-            className="flex h-[40px] items-center justify-center gap-[8px] rounded-[12px] border border-[#1c1c20] bg-[#141418] text-[13px] font-medium text-[#fafafa] hover:bg-[#1c1c1f]"
+            className="flex h-[40px] items-center justify-center gap-[8px] rounded-[12px] border border-yap-border bg-yap-surface-alt text-[13px] font-medium text-yap-text hover:bg-yap-hover"
           >
-            <IconClock size={15} className="text-[#6e8bf5]" />
+            <IconClock size={15} className="text-yap-accent-light" />
             <span>История и лог</span>
           </button>
 
           <button
             type="button"
             onClick={() => setTrashOpen(true)}
-            className="flex h-[40px] items-center justify-center gap-[8px] rounded-[12px] border border-[#1c1c20] bg-[#141418] text-[13px] font-medium text-[#fafafa] hover:bg-[#1c1c1f]"
+            className="flex h-[40px] items-center justify-center gap-[8px] rounded-[12px] border border-yap-border bg-yap-surface-alt text-[13px] font-medium text-yap-text hover:bg-yap-hover"
           >
-            <IconTrash size={15} className="text-[#a1a1aa]" />
+            <IconTrash size={15} className="text-yap-muted" />
             <span>Корзина</span>
           </button>
         </div>
       </section>
 
-      <section className="flex items-center justify-between gap-[12px] rounded-[16px] border border-[#1c1c20] bg-[#101012] p-[16px]">
+      <section className="flex items-center justify-between gap-[12px] rounded-[16px] border border-yap-border bg-yap-surface p-[16px]">
         <div className="min-w-0 flex-1">
-          <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Синхронизация с ПК</h2>
-          <p className="m-0 mt-[3px] text-[12px] text-[#a1a1aa]">
+          <h2 className="m-0 text-[16px] font-medium text-yap-text">Синхронизация с ПК</h2>
+          <p className="m-0 mt-[3px] text-[12px] text-yap-muted">
             Обмен треками и плейлистами с YAP Desktop по Wi-Fi
           </p>
         </div>
         <button
           type="button"
           onClick={() => setSyncOpen(true)}
-          className="h-[38px] flex-none rounded-[10px] bg-[#2f4bbe] px-[14px] text-[13px] font-medium text-[#fafafa] hover:bg-[#3d5acb]"
+          className="h-[38px] flex-none rounded-[10px] bg-yap-accent px-[14px] text-[13px] font-medium text-white hover:bg-yap-accent-hover"
         >
           Открыть
         </button>
       </section>
 
-      <section className="flex flex-col gap-[14px] rounded-[16px] border border-[#1c1c20] bg-[#101012] p-[16px]">
-        <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Воспроизведение</h2>
+      <section className="flex flex-col gap-[14px] rounded-[16px] border border-yap-border bg-yap-surface p-[16px]">
+        <h2 className="m-0 text-[16px] font-medium text-yap-text">Воспроизведение</h2>
 
         <div className="flex items-center justify-between gap-[12px]">
           <div className="min-w-0 flex-1">
-            <p className="m-0 text-[14px] font-medium text-[#fafafa]">Без пауз и переходы</p>
-            <p className="m-0 text-[12px] text-[#a1a1aa]">Плавный микс между треками</p>
+            <p className="m-0 text-[14px] font-medium text-yap-text">Без пауз и переходы</p>
+            <p className="m-0 text-[12px] text-yap-muted">Плавный микс между треками</p>
           </div>
           <Switch
             checked={transitions.enabled}
@@ -322,9 +359,9 @@ function SettingsPage() {
         </div>
 
         {transitions.enabled && (
-          <div className="flex flex-col gap-[10px] rounded-[12px] border border-[#1c1c20] bg-[#141418] p-[12px]">
+          <div className="flex flex-col gap-[10px] rounded-[12px] border border-yap-border bg-yap-surface-alt p-[12px]">
             <div className="flex items-center justify-between gap-[8px]">
-              <span className="text-[13px] text-[#a1a1aa]">Режим переходов</span>
+              <span className="text-[13px] text-yap-muted">Режим переходов</span>
               <div className="flex gap-[4px]">
                 {(['smooth', 'advanced'] as const).map((m) => (
                   <button
@@ -332,7 +369,7 @@ function SettingsPage() {
                     type="button"
                     onClick={() => setTransitions({ mode: m })}
                     className={`h-[30px] rounded-[8px] px-[10px] text-[12px] font-medium ${
-                      transitions.mode === m ? 'bg-[#2f4bbe] text-[#fafafa]' : 'bg-[#1c1c1f] text-[#a1a1aa]'
+                      transitions.mode === m ? 'bg-yap-accent text-white' : 'bg-yap-hover text-yap-muted'
                     }`}
                   >
                     {m === 'smooth' ? 'Плавный' : 'Продвинутый'}
@@ -342,13 +379,13 @@ function SettingsPage() {
             </div>
 
             <div className="flex items-center justify-between gap-[8px]">
-              <span className="text-[13px] text-[#a1a1aa]">Пресет</span>
+              <span className="text-[13px] text-yap-muted">Пресет</span>
               <select
                 value={transitions.preset}
                 onChange={(e) =>
                   setTransitions({ preset: (e.target as HTMLSelectElement).value as TransitionPreset })
                 }
-                className="h-[34px] rounded-[8px] border border-[#27272a] bg-[#18181b] px-[8px] text-[12px] text-[#fafafa] outline-none"
+                className="h-[34px] rounded-[8px] border border-yap-border-strong bg-yap-window px-[8px] text-[12px] text-yap-text outline-none"
               >
                 {TRANSITION_PRESETS.map((p) => (
                   <option key={p.value} value={p.value}>
@@ -360,8 +397,8 @@ function SettingsPage() {
 
             <div className="flex flex-col gap-[4px]">
               <div className="flex justify-between text-[12px]">
-                <span className="text-[#a1a1aa]">Длительность</span>
-                <span className="text-[#fafafa]">{transitions.seconds} сек</span>
+                <span className="text-yap-muted">Длительность</span>
+                <span className="text-yap-text">{transitions.seconds} сек</span>
               </div>
               <input
                 type="range"
@@ -370,12 +407,12 @@ function SettingsPage() {
                 step={1}
                 value={transitions.seconds}
                 onInput={(e) => setTransitions({ seconds: Number((e.target as HTMLInputElement).value) })}
-                className="w-full accent-[#2f4bbe]"
+                className="w-full accent-yap-accent"
               />
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="text-[13px] text-[#fafafa]">Обрезать тишину</span>
+              <span className="text-[13px] text-yap-text">Обрезать тишину</span>
               <Switch
                 checked={transitions.trimSilence}
                 onChange={(trimSilence) => setTransitions({ trimSilence })}
@@ -384,7 +421,7 @@ function SettingsPage() {
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="text-[13px] text-[#fafafa]">Выравнивать биты (BPM)</span>
+              <span className="text-[13px] text-yap-text">Выравнивать биты (BPM)</span>
               <Switch
                 checked={transitions.alignBeats}
                 onChange={(alignBeats) => setTransitions({ alignBeats })}
@@ -396,8 +433,8 @@ function SettingsPage() {
 
         <div className="flex items-center justify-between gap-[12px]">
           <div className="min-w-0 flex-1">
-            <p className="m-0 text-[14px] font-medium text-[#fafafa]">Нормализация ReplayGain</p>
-            <p className="m-0 text-[12px] text-[#a1a1aa]">Выравнивание громкости локальных файлов</p>
+            <p className="m-0 text-[14px] font-medium text-yap-text">Нормализация ReplayGain</p>
+            <p className="m-0 text-[12px] text-yap-muted">Выравнивание громкости локальных файлов</p>
           </div>
           <Switch
             checked={volumeNormEnabled}
@@ -415,8 +452,8 @@ function SettingsPage() {
                 onClick={() => setVolumeNormLevel(lvl.value)}
                 className={`h-[34px] rounded-[10px] text-[12px] font-medium ${
                   volumeNormLevel === lvl.value
-                    ? 'bg-[#2f4bbe] text-[#fafafa]'
-                    : 'border border-[#1c1c20] bg-[#141418] text-[#a1a1aa]'
+                    ? 'bg-yap-accent text-white'
+                    : 'border border-yap-border bg-yap-surface-alt text-yap-muted'
                 }`}
               >
                 {lvl.label}
@@ -427,8 +464,8 @@ function SettingsPage() {
 
         <div className="flex items-center justify-between gap-[12px]">
           <div className="min-w-0 flex-1">
-            <p className="m-0 text-[14px] font-medium text-[#fafafa]">Перезапуск кнопкой «Назад»</p>
-            <p className="m-0 text-[12px] text-[#a1a1aa]">Начинать трек сначала после 5 секунд</p>
+            <p className="m-0 text-[14px] font-medium text-yap-text">Перезапуск кнопкой «Назад»</p>
+            <p className="m-0 text-[12px] text-yap-muted">Начинать трек сначала после 5 секунд</p>
           </div>
           <Switch
             checked={restartOnPrevious}
@@ -439,8 +476,8 @@ function SettingsPage() {
 
         <div className="flex items-center justify-between gap-[12px]">
           <div className="min-w-0 flex-1">
-            <p className="m-0 text-[14px] font-medium text-[#fafafa]">Пауза без наушников</p>
-            <p className="m-0 text-[12px] text-[#a1a1aa]">Останавливать трек при отключении</p>
+            <p className="m-0 text-[14px] font-medium text-yap-text">Пауза без наушников</p>
+            <p className="m-0 text-[12px] text-yap-muted">Останавливать трек при отключении</p>
           </div>
           <Switch
             checked={pauseOnDisconnect}
@@ -450,11 +487,11 @@ function SettingsPage() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-[12px] rounded-[16px] border border-[#1c1c20] bg-[#101012] p-[16px]">
-        <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Метаданные и тексты</h2>
+      <section className="flex flex-col gap-[12px] rounded-[16px] border border-yap-border bg-yap-surface p-[16px]">
+        <h2 className="m-0 text-[16px] font-medium text-yap-text">Метаданные и тексты</h2>
 
         <div className="flex items-center justify-between gap-[10px]">
-          <span className="text-[13px] text-[#a1a1aa]">Источник метаданных</span>
+          <span className="text-[13px] text-yap-muted">Источник метаданных</span>
           <select
             value={metadataSource}
             onChange={(e) =>
@@ -462,7 +499,7 @@ function SettingsPage() {
                 metadataSource: (e.target as HTMLSelectElement).value as MetadataSource,
               })
             }
-            className="h-[36px] rounded-[10px] border border-[#27272a] bg-[#18181b] px-[10px] text-[13px] text-[#fafafa] outline-none"
+            className="h-[36px] rounded-[10px] border border-yap-border-strong bg-yap-window px-[10px] text-[13px] text-yap-text outline-none"
           >
             {METADATA_SOURCES.map((src) => (
               <option key={src.value} value={src.value}>
@@ -472,11 +509,11 @@ function SettingsPage() {
           </select>
         </div>
 
-        <div className="rounded-[12px] border border-[#1c1c20] bg-[#141418] p-[12px]">
+        <div className="rounded-[12px] border border-yap-border bg-yap-surface-alt p-[12px]">
           <div className="flex items-center justify-between gap-[8px]">
             <div>
-              <p className="m-0 text-[14px] font-medium text-[#fafafa]">Genius API</p>
-              <p className="m-0 text-[12px] text-[#a1a1aa]">
+              <p className="m-0 text-[14px] font-medium text-yap-text">Genius API</p>
+              <p className="m-0 text-[12px] text-yap-muted">
                 {geniusConfigured ? 'Токен подключён' : 'Для поиска текстов песен'}
               </p>
             </div>
@@ -484,7 +521,7 @@ function SettingsPage() {
               <button
                 type="button"
                 onClick={() => void handleDisconnectGenius()}
-                className="h-[32px] rounded-[8px] bg-[#2a1618] px-[10px] text-[12px] text-[#fca5a5]"
+                className="h-[32px] rounded-[8px] bg-yap-danger-soft px-[10px] text-[12px] text-yap-danger-text"
               >
                 Отключить
               </button>
@@ -497,12 +534,12 @@ function SettingsPage() {
                 value={geniusToken}
                 placeholder="Client Access Token..."
                 onInput={(e) => setGeniusToken((e.target as HTMLInputElement).value)}
-                className="h-[38px] min-w-0 flex-1 rounded-[10px] border border-[#27272a] bg-[#101012] px-[10px] text-[13px] text-[#fafafa] outline-none"
+                className="h-[38px] min-w-0 flex-1 rounded-[10px] border border-yap-border-strong bg-yap-surface px-[10px] text-[13px] text-yap-text outline-none"
               />
               <button
                 type="submit"
                 disabled={savingGenius}
-                className="h-[38px] rounded-[10px] bg-[#2f4bbe] px-[12px] text-[13px] font-medium text-[#fafafa]"
+                className="h-[38px] rounded-[10px] bg-yap-accent px-[12px] text-[13px] font-medium text-white"
               >
                 {savingGenius ? '...' : 'Сохранить'}
               </button>
@@ -510,11 +547,11 @@ function SettingsPage() {
           )}
         </div>
 
-        <div className="rounded-[12px] border border-[#1c1c20] bg-[#141418] p-[12px]">
+        <div className="rounded-[12px] border border-yap-border bg-yap-surface-alt p-[12px]">
           <div className="flex items-center justify-between gap-[8px]">
             <div>
-              <p className="m-0 text-[14px] font-medium text-[#fafafa]">Удалённый OMMR</p>
-              <p className="m-0 text-[12px] text-[#a1a1aa]">Сервер распознавания тегов и обложек</p>
+              <p className="m-0 text-[14px] font-medium text-yap-text">Удалённый OMMR</p>
+              <p className="m-0 text-[12px] text-yap-muted">Сервер распознавания тегов и обложек</p>
             </div>
             <Switch
               checked={resolverMode === 'remote'}
@@ -535,7 +572,7 @@ function SettingsPage() {
                 value={ommrInput}
                 placeholder="http://192.168.1.10:8080"
                 onInput={(e) => setOmmrInput((e.target as HTMLInputElement).value)}
-                className="h-[38px] min-w-0 flex-1 rounded-[10px] border border-[#27272a] bg-[#101012] px-[10px] text-[13px] text-[#fafafa] outline-none"
+                className="h-[38px] min-w-0 flex-1 rounded-[10px] border border-yap-border-strong bg-yap-surface px-[10px] text-[13px] text-yap-text outline-none"
               />
               <button
                 type="button"
@@ -543,7 +580,7 @@ function SettingsPage() {
                   setResolver({ resolverMode: 'remote', resolverUrl: ommrInput, resolverSources });
                   toast.info('Адрес OMMR сохранён');
                 }}
-                className="h-[38px] rounded-[10px] bg-[#2f4bbe] px-[12px] text-[13px] font-medium text-[#fafafa]"
+                className="h-[38px] rounded-[10px] bg-yap-accent px-[12px] text-[13px] font-medium text-white"
               >
                 ОК
               </button>
@@ -552,21 +589,21 @@ function SettingsPage() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-[14px] rounded-[16px] border border-[#1c1c20] bg-[#101012] p-[16px]">
-        <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Прочее</h2>
+      <section className="flex flex-col gap-[14px] rounded-[16px] border border-yap-border bg-yap-surface p-[16px]">
+        <h2 className="m-0 text-[16px] font-medium text-yap-text">Прочее</h2>
 
         <div className="flex items-center justify-between gap-[12px]">
           <div className="flex items-center gap-[12px]">
-            <IconGithub size={20} className="text-[#fafafa]" />
+            <IconGithub size={20} className="text-yap-text" />
             <div>
-              <p className="m-0 text-[14px] font-medium text-[#fafafa]">yap</p>
-              <p className="m-0 text-[12px] text-[#a1a1aa]">v0.0.1 · мобильная сборка</p>
+              <p className="m-0 text-[14px] font-medium text-yap-text">yap</p>
+              <p className="m-0 text-[12px] text-yap-muted">v0.0.1 · мобильная сборка</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => toast.info('Установлена актуальная версия')}
-            className="flex h-[34px] items-center gap-[6px] rounded-full bg-[#2f4bbe] px-[14px] text-[13px] font-medium text-[#fafafa] hover:bg-[#3d5acb]"
+            className="flex h-[34px] items-center gap-[6px] rounded-full bg-yap-accent px-[14px] text-[13px] font-medium text-white hover:bg-yap-accent-hover"
           >
             <IconRefresh size={14} />
             <span>Обновить</span>
@@ -575,16 +612,16 @@ function SettingsPage() {
 
         <div className="flex items-center justify-between gap-[12px]">
           <div className="flex items-center gap-[12px]">
-            <IconFolder size={20} className="text-[#a1a1aa]" />
+            <IconFolder size={20} className="text-yap-muted" />
             <div>
-              <p className="m-0 text-[14px] font-medium text-[#fafafa]">Логи и плейлисты</p>
-              <p className="m-0 text-[12px] text-[#a1a1aa]">Экспорт и резервная копия</p>
+              <p className="m-0 text-[14px] font-medium text-yap-text">Логи и плейлисты</p>
+              <p className="m-0 text-[12px] text-yap-muted">Экспорт и резервная копия</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => toast.info('Резервная копия сохранена')}
-            className="h-[34px] rounded-full border border-[#27272a] bg-[#18181b] px-[14px] text-[13px] font-medium text-[#fafafa] hover:bg-[#27272a]"
+            className="h-[34px] rounded-full border border-yap-border-strong bg-yap-window px-[14px] text-[13px] font-medium text-yap-text hover:bg-yap-elevated"
           >
             Экспорт
           </button>

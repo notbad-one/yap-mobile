@@ -11,7 +11,7 @@ function IndexRedirect() {
   const onboardingCompleted = useSettingsStore((s) => Boolean(s.onboardingCompleted));
 
   if (!hydrated) {
-    return <div className="h-full w-full bg-[#050506]" />;
+    return <div className="h-full w-full bg-yap-bg" />;
   }
 
   return <Navigate to={hasFolders || onboardingCompleted ? '/tracks' : '/setup'} replace />;

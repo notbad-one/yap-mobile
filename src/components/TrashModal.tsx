@@ -99,22 +99,22 @@ export function TrashModal({ open, onClose }: TrashModalProps) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="yap-sheet-enter flex max-h-[84dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-[#27272a] bg-[#141418] px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
+        className="yap-sheet-enter flex max-h-[84dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
       >
         <div className="mb-[12px] flex flex-none items-center justify-between">
-          <h2 className="m-0 text-[17px] font-medium text-[#fafafa]">Корзина</h2>
+          <h2 className="m-0 text-[17px] font-medium text-yap-text">Корзина</h2>
           <button
             type="button"
             aria-label="Закрыть"
             onClick={onClose}
-            className="flex h-[34px] w-[34px] items-center justify-center rounded-full text-[#a1a1aa] hover:bg-[#27272a]"
+            className="flex h-[34px] w-[34px] items-center justify-center rounded-full text-yap-muted hover:bg-yap-elevated"
           >
             <IconX size={18} />
           </button>
         </div>
 
-        <div className="mb-[12px] flex flex-none items-center justify-between gap-[8px] rounded-[12px] border border-[#1c1c20] bg-[#101012] p-[10px]">
-          <span className="text-[12px] text-[#a1a1aa]">Хранить (дней):</span>
+        <div className="mb-[12px] flex flex-none items-center justify-between gap-[8px] rounded-[12px] border border-yap-border bg-yap-surface p-[10px]">
+          <span className="text-[12px] text-yap-muted">Хранить (дней):</span>
           <div className="flex gap-[4px]">
             {RETENTION_OPTIONS.map((days) => (
               <button
@@ -123,8 +123,8 @@ export function TrashModal({ open, onClose }: TrashModalProps) {
                 onClick={() => void handleRetention(days)}
                 className={`h-[30px] rounded-[8px] px-[10px] text-[12px] font-medium ${
                   data?.retentionDays === days
-                    ? 'bg-[#2f4bbe] text-[#fafafa]'
-                    : 'bg-[#1c1c1f] text-[#a1a1aa]'
+                    ? 'bg-yap-accent text-white'
+                    : 'bg-yap-hover text-yap-muted'
                 }`}
               >
                 {days}
@@ -135,11 +135,11 @@ export function TrashModal({ open, onClose }: TrashModalProps) {
 
         <div className="mb-[12px] min-h-[160px] flex-1 overflow-y-auto [scrollbar-width:none]">
           {loading ? (
-            <div className="flex h-[140px] items-center justify-center text-[#a1a1aa]">
+            <div className="flex h-[140px] items-center justify-center text-yap-muted">
               <span className="kit-spinner" />
             </div>
           ) : !data || data.entries.length === 0 ? (
-            <div className="flex h-[140px] items-center justify-center text-[13px] text-[#a1a1aa]">
+            <div className="flex h-[140px] items-center justify-center text-[13px] text-yap-muted">
               Корзина пуста
             </div>
           ) : (
@@ -147,13 +147,13 @@ export function TrashModal({ open, onClose }: TrashModalProps) {
               {data.entries.map((entry) => (
                 <div
                   key={entry.id}
-                  className="flex items-center justify-between gap-[10px] rounded-[12px] border border-[#1c1c20] bg-[#101012] px-[12px] py-[10px]"
+                  className="flex items-center justify-between gap-[10px] rounded-[12px] border border-yap-border bg-yap-surface px-[12px] py-[10px]"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="m-0 truncate text-[14px] font-medium text-[#fafafa]">
+                    <p className="m-0 truncate text-[14px] font-medium text-yap-text">
                       {entry.track.name}
                     </p>
-                    <p className="m-0 truncate text-[12px] text-[#a1a1aa]">
+                    <p className="m-0 truncate text-[12px] text-yap-muted">
                       {entry.track.artists.join(', ') || 'Неизвестный исполнитель'}
                     </p>
                   </div>
@@ -162,7 +162,7 @@ export function TrashModal({ open, onClose }: TrashModalProps) {
                       type="button"
                       aria-label="Восстановить"
                       onClick={() => void handleRestore(entry.id)}
-                      className="flex h-[34px] w-[34px] items-center justify-center rounded-[8px] bg-[#181c29] text-[#6e8bf5]"
+                      className="flex h-[34px] w-[34px] items-center justify-center rounded-[8px] bg-yap-active-row text-yap-accent-light"
                     >
                       <IconRefresh size={15} />
                     </button>
@@ -170,7 +170,7 @@ export function TrashModal({ open, onClose }: TrashModalProps) {
                       type="button"
                       aria-label="Удалить навсегда"
                       onClick={() => void handlePurgeOne(entry.id)}
-                      className="flex h-[34px] w-[34px] items-center justify-center rounded-[8px] bg-[#2a1618] text-[#fca5a5]"
+                      className="flex h-[34px] w-[34px] items-center justify-center rounded-[8px] bg-yap-danger-soft text-yap-danger-text"
                     >
                       <IconTrash size={15} />
                     </button>
@@ -185,7 +185,7 @@ export function TrashModal({ open, onClose }: TrashModalProps) {
           <button
             type="button"
             onClick={() => void handlePurgeAll()}
-            className="h-[46px] w-full flex-none rounded-[12px] bg-[#dc2626] text-[14px] font-medium text-[#fafafa]"
+            className="h-[46px] w-full flex-none rounded-[12px] bg-yap-danger text-[14px] font-medium text-white"
           >
             Очистить корзину ({data.entries.length})
           </button>

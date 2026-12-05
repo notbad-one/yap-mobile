@@ -96,7 +96,7 @@ function PlaylistDetailPage() {
           type="button"
           aria-label="Назад"
           onClick={() => router.history.back()}
-          className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-[#101012] text-[#fafafa] hover:bg-[#1c1c1f]"
+          className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover"
         >
           <IconChevronLeft size={20} />
         </button>
@@ -106,7 +106,7 @@ function PlaylistDetailPage() {
             <button
               type="button"
               onClick={() => setEditMode(false)}
-              className="h-[34px] rounded-full bg-[#2f4bbe] px-[14px] text-[13px] font-medium text-[#fafafa]"
+              className="h-[34px] rounded-full bg-yap-accent px-[14px] text-[13px] font-medium text-white"
             >
               Готово
             </button>
@@ -133,7 +133,7 @@ function PlaylistDetailPage() {
                 onDeleted: () => router.history.back(),
               })
             }
-            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-[#101012]/65 text-[#fafafa] hover:bg-[#1c1c1f]"
+            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-yap-surface/65 text-yap-text hover:bg-yap-hover"
           >
             <IconMore size={18} />
           </button>
@@ -154,15 +154,15 @@ function PlaylistDetailPage() {
       </div>
 
       <div className="flex flex-col gap-[8px]">
-        <h1 className="m-0 text-[22px] font-semibold leading-[1.2] text-[#fafafa]">
+        <h1 className="m-0 text-[22px] font-semibold leading-[1.2] text-yap-text">
           {playlistName}
         </h1>
-        <p className="m-0 text-[13px] text-[#a1a1aa]">{metaText}</p>
+        <p className="m-0 text-[13px] text-yap-muted">{metaText}</p>
 
-        <div className="flex items-center justify-between rounded-[12px] border border-[#1c1c20] bg-[#101012] px-[12px] py-[10px]">
+        <div className="flex items-center justify-between rounded-[12px] border border-yap-border bg-yap-surface px-[12px] py-[10px]">
           <div>
-            <p className="m-0 text-[14px] font-medium text-[#fafafa]">Режим микса</p>
-            <p className="m-0 text-[12px] text-[#a1a1aa]">Плавные переходы между треками плейлиста</p>
+            <p className="m-0 text-[14px] font-medium text-yap-text">Режим микса</p>
+            <p className="m-0 text-[12px] text-yap-muted">Плавные переходы между треками плейлиста</p>
           </div>
           <Switch checked={mixEnabled} onChange={handleToggleMix} ariaLabel="Режим микса" />
         </div>
@@ -175,7 +175,7 @@ function PlaylistDetailPage() {
                 tracks.forEach((t) => void addTrackToQueue(t));
                 toast.info('Плейлист добавлен в очередь');
               }}
-              className="flex h-[36px] items-center gap-[6px] rounded-full border border-[#1c1c1f] bg-[#101012] px-[12px] text-[13px] font-medium text-[#fafafa] hover:bg-[#1c1c1f]"
+              className="flex h-[36px] items-center gap-[6px] rounded-full border border-yap-border bg-yap-surface px-[12px] text-[13px] font-medium text-yap-text hover:bg-yap-hover"
             >
               <IconQueue size={15} />
               <span>В очередь</span>
@@ -184,7 +184,7 @@ function PlaylistDetailPage() {
             <button
               type="button"
               onClick={() => setAddModalOpen(true)}
-              className="flex h-[36px] items-center gap-[6px] rounded-full border border-[#1c1c1f] bg-[#101012] px-[12px] text-[13px] font-medium text-[#fafafa] hover:bg-[#1c1c1f]"
+              className="flex h-[36px] items-center gap-[6px] rounded-full border border-yap-border bg-yap-surface px-[12px] text-[13px] font-medium text-yap-text hover:bg-yap-hover"
             >
               <IconPlusCircle size={15} />
               <span>Треки</span>
@@ -200,7 +200,7 @@ function PlaylistDetailPage() {
                 const shuffled = spotifyShuffle(tracks);
                 playTrack(shuffled[0], shuffled);
               }}
-              className="flex h-[40px] w-[40px] items-center justify-center rounded-full text-[#a1a1aa] hover:bg-[#1c1c1f] hover:text-[#fafafa]"
+              className="flex h-[40px] w-[40px] items-center justify-center rounded-full text-yap-muted hover:bg-yap-hover hover:text-yap-text"
             >
               <IconShuffle size={20} />
             </button>
@@ -210,7 +210,7 @@ function PlaylistDetailPage() {
               onClick={() => {
                 if (tracks.length > 0) startTrack(tracks[0].id, 0);
               }}
-              className="flex h-[46px] w-[46px] items-center justify-center rounded-full bg-[#2f4bbe] text-[#fafafa] hover:bg-[#3d5acb]"
+              className="flex h-[46px] w-[46px] items-center justify-center rounded-full bg-yap-accent text-white hover:bg-yap-accent-hover"
             >
               <IconPlay size={20} className="ml-[2px]" />
             </button>
@@ -219,12 +219,12 @@ function PlaylistDetailPage() {
       </div>
 
       {!tracksResult ? (
-        <div className="flex justify-center py-[32px] text-[#a1a1aa]">
+        <div className="flex justify-center py-[32px] text-yap-muted">
           <span className="kit-spinner" />
         </div>
       ) : filteredTracks.length === 0 ? (
-        <div className="rounded-[14px] border border-[#1c1c1f] bg-[#101012] p-[20px] text-center">
-          <p className="m-0 text-[14px] text-[#a1a1aa]">В плейлисте пока нет треков</p>
+        <div className="rounded-[14px] border border-yap-border bg-yap-surface p-[20px] text-center">
+          <p className="m-0 text-[14px] text-yap-muted">В плейлисте пока нет треков</p>
         </div>
       ) : (
         <VirtualList
@@ -249,7 +249,7 @@ function PlaylistDetailPage() {
                         e.stopPropagation();
                         void changePlaylists({ type: 'move', id: numericId, trackId: track.id, later: false });
                       }}
-                      className="flex h-[32px] w-[32px] items-center justify-center rounded-[8px] bg-[#1c1c1f] text-[#fafafa]"
+                      className="flex h-[32px] w-[32px] items-center justify-center rounded-[8px] bg-yap-hover text-yap-text"
                     >
                       <IconArrowUp size={15} />
                     </button>
@@ -260,7 +260,7 @@ function PlaylistDetailPage() {
                         e.stopPropagation();
                         void changePlaylists({ type: 'move', id: numericId, trackId: track.id, later: true });
                       }}
-                      className="flex h-[32px] w-[32px] items-center justify-center rounded-[8px] bg-[#1c1c1f] text-[#fafafa]"
+                      className="flex h-[32px] w-[32px] items-center justify-center rounded-[8px] bg-yap-hover text-yap-text"
                     >
                       <IconArrowDown size={15} />
                     </button>
@@ -271,7 +271,7 @@ function PlaylistDetailPage() {
                         e.stopPropagation();
                         void changePlaylists({ type: 'remove', id: numericId, trackId: track.id });
                       }}
-                      className="flex h-[32px] w-[32px] items-center justify-center rounded-[8px] bg-[#2a1618] text-[#fca5a5]"
+                      className="flex h-[32px] w-[32px] items-center justify-center rounded-[8px] bg-yap-danger-soft text-yap-danger-text"
                     >
                       <IconX size={15} />
                     </button>
@@ -290,15 +290,15 @@ function PlaylistDetailPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="yap-sheet-enter flex max-h-[82dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-[#27272a] bg-[#141418] px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
+            className="yap-sheet-enter flex max-h-[82dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
           >
             <div className="mb-[10px] flex items-center justify-between">
-              <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Добавить треки</h2>
+              <h2 className="m-0 text-[16px] font-medium text-yap-text">Добавить треки</h2>
               <button
                 type="button"
                 aria-label="Закрыть"
                 onClick={() => setAddModalOpen(false)}
-                className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-[#a1a1aa] hover:bg-[#27272a]"
+                className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-yap-muted hover:bg-yap-elevated"
               >
                 <IconX size={18} />
               </button>
@@ -310,7 +310,7 @@ function PlaylistDetailPage() {
 
             <div className="flex min-h-0 flex-1 flex-col gap-[4px] overflow-y-auto [scrollbar-width:none]">
               {addableTracks.length === 0 ? (
-                <p className="py-[20px] text-center text-[13px] text-[#a1a1aa]">
+                <p className="py-[20px] text-center text-[13px] text-yap-muted">
                   Нет доступных треков для добавления
                 </p>
               ) : (
@@ -325,7 +325,7 @@ function PlaylistDetailPage() {
                         .catch((e) => toast.error('Не удалось добавить трек', e));
                     }}
                     rightSlot={
-                      <span className="rounded-full bg-[#2f4bbe] px-[10px] py-[4px] text-[12px] font-medium text-[#fafafa]">
+                      <span className="rounded-full bg-yap-accent px-[10px] py-[4px] text-[12px] font-medium text-white">
                         +
                       </span>
                     }

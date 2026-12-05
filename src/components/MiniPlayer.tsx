@@ -10,7 +10,7 @@ function MiniPlayerSubtitle({ artist, fallbackDuration }: { artist: string; fall
   const duration = usePlayerStore((s) => s.duration);
   const totalDuration = duration || fallbackDuration;
   return (
-    <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-[#a1a1aa]">
+    <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-yap-muted">
       {artist} · {formatPlaybackTime(currentTime)} / {formatPlaybackTime(totalDuration)}
     </p>
   );
@@ -23,9 +23,9 @@ function MiniPlayerProgress({ fallbackDuration }: { fallbackDuration: number }) 
   const progress =
     totalDuration > 0 ? Math.min(100, Math.max(0, (currentTime / totalDuration) * 100)) : 0;
   return (
-    <div className="h-[4px] w-full overflow-hidden rounded-[4px] bg-[#27272a]">
+    <div className="h-[4px] w-full overflow-hidden rounded-[4px] bg-yap-elevated">
       <div
-        className="h-full w-full origin-left rounded-[4px] bg-[#3f5bd8]"
+        className="h-full w-full origin-left rounded-[4px] bg-yap-search-accent"
         style={{ transform: `scaleX(${progress / 100})` }}
       />
     </div>
@@ -90,7 +90,7 @@ export function MiniPlayer() {
           void navigate({ to: '/player' });
         }
       }}
-      className="flex h-[80px] w-full touch-pan-y select-none flex-col justify-between overflow-hidden rounded-[18px] border border-[#27272a] bg-[#18181b] px-[14px] py-[11px] active:opacity-90"
+      className="flex h-[80px] w-full touch-pan-y select-none flex-col justify-between overflow-hidden rounded-[18px] border border-yap-border-strong bg-yap-window px-[14px] py-[11px] active:opacity-90"
     >
       <div className="flex w-full items-center justify-between gap-[12px]">
         <div className="min-w-0 flex-1 overflow-hidden">
@@ -100,18 +100,18 @@ export function MiniPlayer() {
                 aria-hidden="true"
                 className="pointer-events-none absolute right-full top-0 flex w-full items-center gap-[12px] pr-[16px]"
               >
-                <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-[#2f4bbe]">
+                <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-yap-accent">
                   {prevCoverUrl ? (
                     <img src={prevCoverUrl} alt="" decoding="async" className="h-full w-full object-cover" />
                   ) : (
-                    <IconDisc size={24} className="text-[#fafafa]" />
+                    <IconDisc size={24} className="text-white" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="m-0 truncate text-[15px] font-medium leading-[1.22] text-[#fafafa]">
+                  <p className="m-0 truncate text-[15px] font-medium leading-[1.22] text-yap-text">
                     {prevTitle}
                   </p>
-                  <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-[#a1a1aa]">
+                  <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-yap-muted">
                     {prevArtist}
                   </p>
                 </div>
@@ -119,16 +119,16 @@ export function MiniPlayer() {
             )}
 
             <div className="flex min-w-0 items-center gap-[12px]">
-              <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-[#2f4bbe]">
+              <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-yap-accent">
                 {coverUrl ? (
                   <img src={coverUrl} alt="" decoding="async" className="yap-cover-fade h-full w-full object-cover" />
                 ) : (
-                  <IconDisc size={24} className="text-[#fafafa]" />
+                  <IconDisc size={24} className="text-white" />
                 )}
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="m-0 truncate text-[15px] font-medium leading-[1.22] text-[#fafafa]">
+                <p className="m-0 truncate text-[15px] font-medium leading-[1.22] text-yap-text">
                   {title}
                 </p>
                 <MiniPlayerSubtitle artist={artist} fallbackDuration={fallbackDuration} />
@@ -140,18 +140,18 @@ export function MiniPlayer() {
                 aria-hidden="true"
                 className="pointer-events-none absolute left-full top-0 flex w-full items-center gap-[12px] pl-[16px]"
               >
-                <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-[#2f4bbe]">
+                <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-yap-accent">
                   {nextCoverUrl ? (
                     <img src={nextCoverUrl} alt="" decoding="async" className="h-full w-full object-cover" />
                   ) : (
-                    <IconDisc size={24} className="text-[#fafafa]" />
+                    <IconDisc size={24} className="text-white" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="m-0 truncate text-[15px] font-medium leading-[1.22] text-[#fafafa]">
+                  <p className="m-0 truncate text-[15px] font-medium leading-[1.22] text-yap-text">
                     {nextTitle}
                   </p>
-                  <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-[#a1a1aa]">
+                  <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-yap-muted">
                     {nextArtist}
                   </p>
                 </div>
@@ -168,7 +168,7 @@ export function MiniPlayer() {
               e.stopPropagation();
               setPlaying(!playing);
             }}
-            className="flex h-[46px] w-[46px] items-center justify-center rounded-full bg-[#2f4bbe] text-[#fafafa] hover:bg-[#3d5acb] active:scale-90"
+            className="flex h-[46px] w-[46px] items-center justify-center rounded-full bg-yap-accent text-white hover:bg-yap-accent-hover active:scale-90"
           >
             {playing ? <IconPause size={20} /> : <IconPlay size={20} className="ml-[2px]" />}
           </button>
@@ -180,7 +180,7 @@ export function MiniPlayer() {
               e.stopPropagation();
               playNext();
             }}
-            className="flex h-[40px] w-[40px] items-center justify-center rounded-[12px] bg-[#27272a] text-[#fafafa] hover:bg-[#323236] active:scale-90"
+            className="flex h-[40px] w-[40px] items-center justify-center rounded-[12px] bg-yap-elevated text-yap-text hover:bg-yap-elevated-hover active:scale-90"
           >
             <IconSkipForward size={20} />
           </button>

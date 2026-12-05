@@ -86,28 +86,28 @@ export function LibrarySyncModal({ open, onClose }: LibrarySyncModalProps) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="yap-sheet-enter flex max-h-[86dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-[#27272a] bg-[#141418] px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
+        className="yap-sheet-enter flex max-h-[86dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
       >
         <div className="mb-[12px] flex flex-none items-center justify-between">
-          <h2 className="m-0 text-[17px] font-medium text-[#fafafa]">Синхронизация с ПК</h2>
+          <h2 className="m-0 text-[17px] font-medium text-yap-text">Синхронизация с ПК</h2>
           <button
             type="button"
             aria-label="Закрыть"
             onClick={onClose}
-            className="flex h-[34px] w-[34px] items-center justify-center rounded-full text-[#a1a1aa] hover:bg-[#27272a]"
+            className="flex h-[34px] w-[34px] items-center justify-center rounded-full text-yap-muted hover:bg-yap-elevated"
           >
             <IconX size={18} />
           </button>
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-[12px] overflow-y-auto [scrollbar-width:none]">
-          <div className="rounded-[12px] border border-[#1c1c20] bg-[#101012] p-[12px]">
-            <p className="m-0 text-[13px] font-medium text-[#fafafa]">Папка для синхронизации</p>
-            <p className="m-0 mt-[2px] text-[12px] text-[#a1a1aa]">
+          <div className="rounded-[12px] border border-yap-border bg-yap-surface p-[12px]">
+            <p className="m-0 text-[13px] font-medium text-yap-text">Папка для синхронизации</p>
+            <p className="m-0 mt-[2px] text-[12px] text-yap-muted">
               Входящие треки сохраняются в подпапку «YAP Sync».
             </p>
             {folders.length === 0 ? (
-              <p className="m-0 mt-[8px] text-[12px] text-[#fca5a5]">
+              <p className="m-0 mt-[8px] text-[12px] text-yap-danger-text">
                 Сначала добавьте хотя бы одну папку медиатеки.
               </p>
             ) : (
@@ -115,7 +115,7 @@ export function LibrarySyncModal({ open, onClose }: LibrarySyncModalProps) {
                 value={target}
                 disabled={busy}
                 onChange={(e) => setFolder((e.target as HTMLSelectElement).value)}
-                className="mt-[8px] h-[40px] w-full rounded-[10px] border border-[#27272a] bg-[#18181b] px-[10px] text-[13px] text-[#fafafa] outline-none"
+                className="mt-[8px] h-[40px] w-full rounded-[10px] border border-yap-border-strong bg-yap-window px-[10px] text-[13px] text-yap-text outline-none"
               >
                 {folders.map((f) => (
                   <option key={f} value={f}>
@@ -126,11 +126,11 @@ export function LibrarySyncModal({ open, onClose }: LibrarySyncModalProps) {
             )}
           </div>
 
-          <div className="rounded-[12px] border border-[#1c1c20] bg-[#101012] p-[12px]">
+          <div className="rounded-[12px] border border-yap-border bg-yap-surface p-[12px]">
             <div className="flex items-center justify-between gap-[10px]">
               <div className="min-w-0 flex-1">
-                <p className="m-0 text-[13px] font-medium text-[#fafafa]">Сервер в Wi-Fi сети</p>
-                <p className="m-0 truncate text-[12px] text-[#a1a1aa]">
+                <p className="m-0 text-[13px] font-medium text-yap-text">Сервер в Wi-Fi сети</p>
+                <p className="m-0 truncate text-[12px] text-yap-muted">
                   {status?.address
                     ? `Подключено: ${status.address}`
                     : 'Включите YAP Sync на ПК в той же сети'}
@@ -140,17 +140,17 @@ export function LibrarySyncModal({ open, onClose }: LibrarySyncModalProps) {
                 type="button"
                 disabled={scanning || busy}
                 onClick={() => void findPeers()}
-                className="flex h-[36px] flex-none items-center gap-[6px] rounded-[10px] bg-[#2f4bbe] px-[12px] text-[12px] font-medium text-[#fafafa] disabled:opacity-50"
+                className="flex h-[36px] flex-none items-center gap-[6px] rounded-[10px] bg-yap-accent px-[12px] text-[12px] font-medium text-white disabled:opacity-50"
               >
                 {scanning ? <span className="kit-spinner text-[12px]" /> : <IconSearch size={14} />}
                 <span>Найти ПК</span>
               </button>
             </div>
 
-            {scanError && <p className="m-0 mt-[8px] text-[12px] text-[#fca5a5]">{scanError}</p>}
+            {scanError && <p className="m-0 mt-[8px] text-[12px] text-yap-danger-text">{scanError}</p>}
 
             {peers && peers.length === 0 && (
-              <p className="m-0 mt-[8px] text-[12px] text-[#a1a1aa]">
+              <p className="m-0 mt-[8px] text-[12px] text-yap-muted">
                 Серверы YAP Sync в локальной сети не найдены.
               </p>
             )}
@@ -166,11 +166,11 @@ export function LibrarySyncModal({ open, onClose }: LibrarySyncModalProps) {
                       onClick={() => setSelectedPeer(peer)}
                       className={`flex items-center justify-between rounded-[10px] border px-[10px] py-[8px] text-left text-[13px] ${
                         active
-                          ? 'border-[#2f4bbe] bg-[#181c29] text-[#fafafa]'
-                          : 'border-[#27272a] bg-[#141418] text-[#a1a1aa]'
+                          ? 'border-yap-accent bg-yap-active-row text-yap-text'
+                          : 'border-yap-border-strong bg-yap-surface-alt text-yap-muted'
                       }`}
                     >
-                      <span className="font-medium text-[#fafafa]">{peer.name}</span>
+                      <span className="font-medium text-yap-text">{peer.name}</span>
                       <span className="text-[12px]">{peer.address}</span>
                     </button>
                   );
@@ -179,33 +179,33 @@ export function LibrarySyncModal({ open, onClose }: LibrarySyncModalProps) {
             )}
           </div>
 
-          <div className="flex items-center justify-between rounded-[12px] border border-[#1c1c20] bg-[#101012] px-[12px] py-[10px]">
+          <div className="flex items-center justify-between rounded-[12px] border border-yap-border bg-yap-surface px-[12px] py-[10px]">
             <div>
-              <p className="m-0 text-[13px] font-medium text-[#fafafa]">Автосинхронизация</p>
-              <p className="m-0 text-[12px] text-[#a1a1aa]">Каждые 2 минуты при открытом плеере</p>
+              <p className="m-0 text-[13px] font-medium text-yap-text">Автосинхронизация</p>
+              <p className="m-0 text-[12px] text-yap-muted">Каждые 2 минуты при открытом плеере</p>
             </div>
             <Switch checked={automatic} onChange={setAutomatic} ariaLabel="Автосинхронизация" />
           </div>
 
           {approvalDeadline && (
-            <div className="rounded-[12px] border border-[#2f4bbe]/50 bg-[#181c29] p-[12px] text-[12px] text-[#fafafa]">
+            <div className="rounded-[12px] border border-yap-accent/50 bg-yap-active-row p-[12px] text-[12px] text-yap-text">
               Ожидается подтверждение доступа на компьютере в настройках YAP Sync...
             </div>
           )}
 
           {error && (
-            <div className="rounded-[12px] border border-[#dc2626]/40 bg-[#2a1618] p-[12px] text-[12px] text-[#fca5a5]">
+            <div className="rounded-[12px] border border-yap-danger/40 bg-yap-danger-soft p-[12px] text-[12px] text-yap-danger-text">
               {error}
             </div>
           )}
 
           {running && progress && (
-            <div className="rounded-[12px] border border-[#1c1c20] bg-[#101012] p-[12px]">
-              <p className="m-0 text-[13px] text-[#fafafa]">
+            <div className="rounded-[12px] border border-yap-border bg-yap-surface p-[12px]">
+              <p className="m-0 text-[13px] text-yap-text">
                 {PHASE_LABELS[progress.phase] ?? progress.phase}
               </p>
               {progress.total ? (
-                <p className="m-0 mt-[4px] text-[12px] text-[#a1a1aa]">
+                <p className="m-0 mt-[4px] text-[12px] text-yap-muted">
                   {progress.current} / {progress.total}
                 </p>
               ) : null}
@@ -213,7 +213,7 @@ export function LibrarySyncModal({ open, onClose }: LibrarySyncModalProps) {
           )}
 
           {status?.report && !running && (
-            <div className="rounded-[12px] border border-[#1c1c20] bg-[#101012] p-[12px] text-[12px] text-[#a1a1aa]">
+            <div className="rounded-[12px] border border-yap-border bg-yap-surface p-[12px] text-[12px] text-yap-muted">
               Последний обмен: треков {status.report.tracks}, импортировано {status.report.imported},
               плейлистов {status.report.playlists}
             </div>
@@ -226,7 +226,7 @@ export function LibrarySyncModal({ open, onClose }: LibrarySyncModalProps) {
               type="button"
               disabled={cancelling}
               onClick={() => void cancelLibrarySync()}
-              className="h-[46px] w-full rounded-[12px] bg-[#dc2626] text-[14px] font-medium text-[#fafafa]"
+              className="h-[46px] w-full rounded-[12px] bg-yap-danger text-[14px] font-medium text-white"
             >
               Отменить синхронизацию
             </button>
@@ -235,7 +235,7 @@ export function LibrarySyncModal({ open, onClose }: LibrarySyncModalProps) {
               type="button"
               disabled={!ready || busy}
               onClick={() => void handleSaveAndSync()}
-              className="flex h-[46px] w-full items-center justify-center gap-[8px] rounded-[12px] bg-[#2f4bbe] text-[14px] font-medium text-[#fafafa] disabled:opacity-50"
+              className="flex h-[46px] w-full items-center justify-center gap-[8px] rounded-[12px] bg-yap-accent text-[14px] font-medium text-white disabled:opacity-50"
             >
               <IconRefresh size={16} />
               <span>Синхронизировать</span>

@@ -54,9 +54,9 @@ function PlayerSeekBar({
   return (
     <div className="flex flex-col gap-[6px]">
       <div className="relative flex h-[28px] items-center">
-        <div className="h-[6px] w-full overflow-hidden rounded-full bg-[#27272a]">
+        <div className="h-[6px] w-full overflow-hidden rounded-full bg-yap-elevated">
           <div
-            className="h-full w-full origin-left rounded-full bg-[#2f4bbe]"
+            className="h-full w-full origin-left rounded-full bg-yap-accent"
             style={{ transform: `scaleX(${progress / 100})` }}
           />
         </div>
@@ -79,11 +79,11 @@ function PlayerSeekBar({
           className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         />
         <div
-          className="pointer-events-none absolute top-1/2 h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#fafafa]"
+          className="pointer-events-none absolute top-1/2 h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-yap-text"
           style={{ left: `${progress}%` }}
         />
       </div>
-      <div className="flex items-center justify-between text-[12px] text-[#a1a1aa]">
+      <div className="flex items-center justify-between text-[12px] text-yap-muted">
         <span>{formatPlaybackTime(displayTime)}</span>
         <span>{formatPlaybackTime(totalDuration)}</span>
       </div>
@@ -150,23 +150,23 @@ function PlayerPage() {
       className="flex h-full min-h-full flex-col justify-between px-[16px] pb-[max(18px,env(safe-area-inset-bottom))] pt-[6px]"
     >
       <div className="flex-none">
-        <div className="mx-auto mb-[6px] h-[4px] w-[36px] rounded-full bg-[#27272a]" />
+        <div className="mx-auto mb-[6px] h-[4px] w-[36px] rounded-full bg-yap-elevated" />
 
         <div className="flex h-[40px] items-center justify-between">
           <button
             type="button"
             aria-label="Свернуть плеер"
             onClick={collapse}
-            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-[#101012]/65 text-[#fafafa] hover:bg-[#1c1c1f]"
+            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-yap-surface/65 text-yap-text hover:bg-yap-hover"
           >
             <IconChevronDown size={20} />
           </button>
 
           <div className="flex min-w-0 flex-col items-center px-[12px]">
-            <span className="text-[10px] font-normal tracking-[0.06em] text-[#a1a1aa]">
+            <span className="text-[10px] font-normal tracking-[0.06em] text-yap-muted">
               ИЗ ЛОКАЛЬНОЙ МЕДИАТЕКИ
             </span>
-            <span className="max-w-[200px] truncate text-[13px] font-medium text-[#fafafa]">
+            <span className="max-w-[200px] truncate text-[13px] font-medium text-yap-text">
               {albumTitle}
             </span>
           </div>
@@ -177,7 +177,7 @@ function PlayerPage() {
             onClick={() => {
               if (currentTrack) openMenu(currentTrack);
             }}
-            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-[#101012]/65 text-[#fafafa] hover:bg-[#1c1c1f]"
+            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-yap-surface/65 text-yap-text hover:bg-yap-hover"
           >
             <IconMore size={18} />
           </button>
@@ -197,39 +197,39 @@ function PlayerPage() {
                 className="pointer-events-none absolute right-full top-0 flex w-full flex-col gap-[16px] pr-[32px]"
               >
                 <div className="flex flex-col items-center">
-                  <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-[#1c1c29] bg-[#111526]">
+                  <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-yap-artwork-border bg-yap-artwork-player">
                     {prevCoverUrl ? (
                       <img src={prevCoverUrl} alt="" decoding="async" className="h-full w-full object-cover" />
                     ) : (
-                      <IconTrack size={96} className="text-[#3f5bd8]" />
+                      <IconTrack size={96} className="text-yap-search-accent" />
                     )}
                   </div>
                 </div>
                 <div className="flex flex-col gap-[4px]">
-                  <p className="m-0 truncate text-[24px] font-medium leading-[1.21] text-[#fafafa]">
+                  <p className="m-0 truncate text-[24px] font-medium leading-[1.21] text-yap-text">
                     {prevTitle}
                   </p>
-                  <p className="m-0 truncate text-[16px] font-normal text-[#a1a1aa]">{prevArtist}</p>
+                  <p className="m-0 truncate text-[16px] font-normal text-yap-muted">{prevArtist}</p>
                 </div>
               </div>
             )}
 
             <div className="flex flex-col gap-[16px]">
               <div className="flex flex-col items-center">
-                <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-[#1c1c29] bg-[#111526]">
+                <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-yap-artwork-border bg-yap-artwork-player">
                   {coverUrl ? (
                     <img src={coverUrl} alt={title} decoding="async" className="yap-cover-fade h-full w-full object-cover" />
                   ) : (
-                    <IconTrack size={96} className="text-[#3f5bd8]" />
+                    <IconTrack size={96} className="text-yap-search-accent" />
                   )}
                 </div>
               </div>
 
               <div className="flex flex-col gap-[4px]">
-                <h1 className="m-0 truncate text-[24px] font-medium leading-[1.21] text-[#fafafa]">
+                <h1 className="m-0 truncate text-[24px] font-medium leading-[1.21] text-yap-text">
                   {title}
                 </h1>
-                <p className="m-0 truncate text-[16px] font-normal text-[#a1a1aa]">{artist}</p>
+                <p className="m-0 truncate text-[16px] font-normal text-yap-muted">{artist}</p>
               </div>
             </div>
 
@@ -239,19 +239,19 @@ function PlayerPage() {
                 className="pointer-events-none absolute left-full top-0 flex w-full flex-col gap-[16px] pl-[32px]"
               >
                 <div className="flex flex-col items-center">
-                  <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-[#1c1c29] bg-[#111526]">
+                  <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-yap-artwork-border bg-yap-artwork-player">
                     {nextCoverUrl ? (
                       <img src={nextCoverUrl} alt="" decoding="async" className="h-full w-full object-cover" />
                     ) : (
-                      <IconTrack size={96} className="text-[#3f5bd8]" />
+                      <IconTrack size={96} className="text-yap-search-accent" />
                     )}
                   </div>
                 </div>
                 <div className="flex flex-col gap-[4px]">
-                  <p className="m-0 truncate text-[24px] font-medium leading-[1.21] text-[#fafafa]">
+                  <p className="m-0 truncate text-[24px] font-medium leading-[1.21] text-yap-text">
                     {nextTitle}
                   </p>
-                  <p className="m-0 truncate text-[16px] font-normal text-[#a1a1aa]">{nextArtist}</p>
+                  <p className="m-0 truncate text-[16px] font-normal text-yap-muted">{nextArtist}</p>
                 </div>
               </div>
             )}
@@ -267,7 +267,7 @@ function PlayerPage() {
             aria-label="Перемешать"
             onClick={toggleShuffle}
             className={`flex h-[46px] w-[46px] items-center justify-center rounded-full active:scale-90 ${
-              shuffle ? 'text-[#6e8bf5]' : 'text-[#a1a1aa] hover:text-[#fafafa]'
+              shuffle ? 'text-yap-accent-light' : 'text-yap-muted hover:text-yap-text'
             }`}
           >
             <IconShuffle size={23} />
@@ -277,7 +277,7 @@ function PlayerPage() {
             type="button"
             aria-label="Предыдущий трек"
             onClick={playPrevious}
-            className="flex h-[54px] w-[54px] items-center justify-center rounded-full text-[#fafafa] hover:bg-[#1c1c1f] active:scale-90"
+            className="flex h-[54px] w-[54px] items-center justify-center rounded-full text-yap-text hover:bg-yap-hover active:scale-90"
           >
             <IconSkipBack size={30} />
           </button>
@@ -286,7 +286,7 @@ function PlayerPage() {
             type="button"
             aria-label={playing ? 'Пауза' : 'Воспроизвести'}
             onClick={() => setPlaying(!playing)}
-            className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-[#fafafa] text-[#050506] active:scale-90"
+            className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-yap-text text-yap-bg active:scale-90"
           >
             {playing ? <IconPause size={30} /> : <IconPlay size={30} className="ml-[3px]" />}
           </button>
@@ -295,7 +295,7 @@ function PlayerPage() {
             type="button"
             aria-label="Следующий трек"
             onClick={playNext}
-            className="flex h-[54px] w-[54px] items-center justify-center rounded-full text-[#fafafa] hover:bg-[#1c1c1f] active:scale-90"
+            className="flex h-[54px] w-[54px] items-center justify-center rounded-full text-yap-text hover:bg-yap-hover active:scale-90"
           >
             <IconSkipForward size={30} />
           </button>
@@ -305,7 +305,7 @@ function PlayerPage() {
             aria-label={`Повтор: ${repeat}`}
             onClick={cycleRepeat}
             className={`relative flex h-[46px] w-[46px] items-center justify-center rounded-full active:scale-90 ${
-              repeat !== 'off' ? 'text-[#6e8bf5]' : 'text-[#a1a1aa] hover:text-[#fafafa]'
+              repeat !== 'off' ? 'text-yap-accent-light' : 'text-yap-muted hover:text-yap-text'
             }`}
           >
             <IconRepeat size={23} />

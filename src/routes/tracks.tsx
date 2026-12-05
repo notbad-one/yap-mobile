@@ -115,14 +115,14 @@ function TracksPage() {
       />
 
       {loading && displayTracks.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-[8px] py-[48px] text-[#a1a1aa]">
+        <div className="flex flex-col items-center justify-center gap-[8px] py-[48px] text-yap-muted">
           <span className="kit-spinner text-[22px]" />
           <span className="text-[13px]">Загрузка треков...</span>
         </div>
       ) : displayTracks.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-[10px] rounded-[14px] border border-[#1c1c1f] bg-[#101012] p-[24px] text-center">
-          <p className="m-0 text-[15px] font-medium text-[#fafafa]">Треки не найдены</p>
-          <p className="m-0 text-[13px] text-[#a1a1aa]">
+        <div className="flex flex-col items-center justify-center gap-[10px] rounded-[14px] border border-yap-border bg-yap-surface p-[24px] text-center">
+          <p className="m-0 text-[15px] font-medium text-yap-text">Треки не найдены</p>
+          <p className="m-0 text-[13px] text-yap-muted">
             Добавьте папку с музыкой в настройках, чтобы увидеть свою медиатеку
           </p>
         </div>
@@ -144,7 +144,7 @@ function TracksPage() {
           />
           {hasMore && <div ref={sentinelRef} className="h-[24px]" />}
           {loadingMore && (
-            <div className="flex items-center justify-center gap-[8px] py-[10px] text-[12px] text-[#a1a1aa]">
+            <div className="flex items-center justify-center gap-[8px] py-[10px] text-[12px] text-yap-muted">
               <span className="kit-spinner" />
               <span>Загружаем ещё треки...</span>
             </div>

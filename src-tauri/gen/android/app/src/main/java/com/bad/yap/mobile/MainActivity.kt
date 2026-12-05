@@ -1,19 +1,27 @@
 package com.bad.yap.mobile
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import java.lang.ref.WeakReference
 
 class MainActivity : TauriActivity() {
   companion object {
+    private const val PREFS_NAME = "yap_theme"
+    private const val KEY_THEME_MODE = "theme_mode"
+
     @Volatile
     private var webViewRef: WeakReference<WebView>? = null
 
@@ -28,16 +36,61 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  private fun savedThemeMode(): String {
+    return getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .getString(KEY_THEME_MODE, "system") ?: "system"
+  }
+
+  private fun resolveIsDark(mode: String, config: Configuration = resources.configuration): Boolean {
+    return when (mode) {
+      "dark" -> true
+      "light" -> false
+      else -> (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    }
+  }
+
+  private fun applySystemBars(isDark: Boolean) {
+    val barStyle = if (isDark) {
+      SystemBarStyle.dark(Color.TRANSPARENT)
+    } else {
+      SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+    }
+    enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+    val bgColor = if (isDark) Color.parseColor("#050506") else Color.parseColor("#F4F5F8")
+    window.decorView.setBackgroundColor(bgColor)
+    webViewRef?.get()?.setBackgroundColor(bgColor)
+    val insets = WindowCompat.getInsetsController(window, window.decorView)
+    insets.isAppearanceLightStatusBars = !isDark
+    insets.isAppearanceLightNavigationBars = !isDark
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      window.isStatusBarContrastEnforced = false
+      window.isNavigationBarContrastEnforced = false
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
-    enableEdgeToEdge()
+    val isDark = resolveIsDark(savedThemeMode())
+    applySystemBars(isDark)
     super.onCreate(savedInstanceState)
+    applySystemBars(isDark)
     requestRuntimePermissions()
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    val mode = savedThemeMode()
+    if (mode == "system") {
+      applySystemBars(resolveIsDark(mode, newConfig))
+    }
   }
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     webViewRef = WeakReference(webView)
+    val isDark = resolveIsDark(savedThemeMode())
+    webView.setBackgroundColor(if (isDark) Color.parseColor("#050506") else Color.parseColor("#F4F5F8"))
     webView.addJavascriptInterface(MediaBridge(this), "YapAndroidMedia")
+    webView.addJavascriptInterface(SystemBridge(this), "YapAndroidSystem")
   }
 
   private fun requestRuntimePermissions() {
@@ -56,6 +109,23 @@ class MainActivity : TauriActivity() {
     }
     if (needed.isNotEmpty()) {
       ActivityCompat.requestPermissions(this, needed.toTypedArray(), 1001)
+    }
+  }
+
+  private class SystemBridge(private val activity: MainActivity) {
+    @JavascriptInterface
+    fun setThemeMode(mode: String, isDark: Boolean) {
+      val normalized = when (mode) {
+        "dark", "light", "system" -> mode
+        else -> "system"
+      }
+      activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putString(KEY_THEME_MODE, normalized)
+        .apply()
+      activity.runOnUiThread {
+        activity.applySystemBars(isDark)
+      }
     }
   }
 
