@@ -46,6 +46,6 @@ npx tauri android build --apk --target aarch64
 
 Готовый файл появится в `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`.
 
-## Лицензия
+## Участие в проекте и лицензия
 
-MIT
+Как развернуть окружение и собрать APK описано в [CONTRIBUTING.md](CONTRIBUTING.md). Код доступен по [лицензии MIT](LICENSE).

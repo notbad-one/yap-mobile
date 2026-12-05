@@ -2,7 +2,8 @@
 name = "yap-mobile"
 version = "0.0.1"
 description = "YAP Mobile — Yet Another Player"
-authors = ["YAP"]
+authors = ["BADtochka"]
+license = "MIT"
 edition = "2021"
 
 [lib]
