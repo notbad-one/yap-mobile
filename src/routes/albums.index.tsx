@@ -1,5 +1,6 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router';
 import { useMemo, useState } from 'preact/hooks';
+import { IconChevronLeft } from '@/components/Icons';
 import { SearchBar } from '@/components/SearchBar';
 import { SortDropdown, type SortOption } from '@/components/SortDropdown';
 import { TrackArtwork } from '@/components/TrackArtwork';
@@ -8,6 +9,9 @@ import { useTrackViewStore } from '@/stores/trackViewStore';
 import { catalogNames, formatTrackCount } from '@/utils/collections';
 
 export const Route = createFileRoute('/albums/')({
+  validateSearch: (search: Record<string, unknown>): { artist?: string } => ({
+    artist: typeof search.artist === 'string' && search.artist.trim() ? search.artist : undefined,
+  }),
   component: AlbumsPage,
 });
 
@@ -29,7 +33,9 @@ function formatAlbumCount(count: number) {
 }
 
 function AlbumsPage() {
+  const { artist: artistFilter } = Route.useSearch();
   const navigate = useNavigate();
+  const router = useRouter();
   const layout = useTrackViewStore((s) => s.layout);
   const setLayout = useTrackViewStore((s) => s.setLayout);
   const [search, setSearch] = useState('');
@@ -40,7 +46,15 @@ function AlbumsPage() {
   const albums = result?.data ?? [];
 
   const sorted = useMemo(() => {
-    const items = [...albums];
+    const artistLower = artistFilter?.trim().toLowerCase();
+    const filtered = artistLower
+      ? albums.filter(
+          (a) =>
+            a.subtitle?.toLowerCase() === artistLower ||
+            a.artists?.some((name) => name.toLowerCase() === artistLower),
+        )
+      : albums;
+    const items = [...filtered];
     items.sort((a, b) => {
       let cmp = 0;
       if (sort === 'name') cmp = catalogNames.compare(a.name, b.name);
@@ -50,10 +64,35 @@ function AlbumsPage() {
       return descending ? -cmp : cmp;
     });
     return items;
-  }, [albums, sort, descending]);
+  }, [albums, artistFilter, sort, descending]);
 
   return (
     <div className="flex flex-col gap-[8px] px-[12px] pb-[12px] pt-[4px]">
+      {artistFilter && (
+        <div className="flex items-center justify-between gap-[8px] pb-[2px]">
+          <div className="flex min-w-0 items-center gap-[8px]">
+            <button
+              type="button"
+              aria-label="Назад"
+              onClick={() => router.history.back()}
+              className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full bg-[#101012] text-[#fafafa] hover:bg-[#1c1c1f]"
+            >
+              <IconChevronLeft size={18} />
+            </button>
+            <p className="m-0 truncate text-[16px] font-medium text-[#fafafa]">
+              Альбомы · {artistFilter}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void navigate({ to: '/albums', search: {} })}
+            className="flex-none rounded-full bg-[#18181b] px-[10px] py-[6px] text-[12px] text-[#a1a1aa] hover:text-[#fafafa]"
+          >
+            Все в каталоге
+          </button>
+        </div>
+      )}
+
       <SearchBar
         value={search}
         onChange={setSearch}

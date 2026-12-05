@@ -4,9 +4,33 @@ import { useCatalogRevision } from '@/hooks/useLibrary';
 import { useSettingsStore } from '@/stores/settingsStore';
 import type { MetadataSource } from '@/types/Settings';
 
-const MAX_CACHED_COVERS = 180;
+const MAX_CACHED_COVERS = 200;
+const MAX_CONCURRENT_COVERS = 4;
 const coverCache = new Map<string, string | null>();
 const inFlight = new Map<string, Promise<string | undefined>>();
+
+let activeLoads = 0;
+const loadQueue: Array<() => void> = [];
+
+function scheduleCoverTask<T>(run: () => Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const start = () => {
+      activeLoads += 1;
+      run()
+        .then(resolve, reject)
+        .finally(() => {
+          activeLoads -= 1;
+          const next = loadQueue.shift();
+          if (next) next();
+        });
+    };
+    if (activeLoads < MAX_CONCURRENT_COVERS) {
+      start();
+    } else {
+      loadQueue.push(start);
+    }
+  });
+}
 
 function touchCache(cacheKey: string, value: string | null) {
   if (coverCache.has(cacheKey)) {
@@ -41,14 +65,13 @@ function loadCoverOnce(
   const existing = inFlight.get(cacheKey);
   if (existing) return existing;
 
-  const request =
+  const promise = scheduleCoverTask(() =>
     primary !== undefined
       ? invoke<ArrayBuffer | number[]>('library_album_artwork_image', { url: key, primary, albumId })
       : typeof key === 'number'
         ? invoke<ArrayBuffer | number[]>('library_trash_cover', { id: key })
-        : invoke<ArrayBuffer | number[]>('get_cover', { path: key });
-
-  const promise = request
+        : invoke<ArrayBuffer | number[]>('get_cover', { path: key }),
+  )
     .then((result) => {
       const bytes = new Uint8Array(
         result instanceof ArrayBuffer ? result : Uint8Array.from(result).buffer,
@@ -67,6 +90,12 @@ function loadCoverOnce(
 
   inFlight.set(cacheKey, promise);
   return promise;
+}
+
+export function hasCachedTrackCover(path: string | undefined, revision: number): boolean {
+  if (!path) return false;
+  const key = makeCacheKey(path, revision);
+  return key !== undefined && coverCache.has(key);
 }
 
 function useCover(
@@ -121,8 +150,8 @@ function useCover(
   };
 }
 
-export function useTrackCover(path: string | undefined) {
-  return useCover(path || undefined, useCatalogRevision((state) => state.revision));
+export function useTrackCover(path: string | undefined, enabled = true) {
+  return useCover(enabled && path ? path : undefined, useCatalogRevision((state) => state.revision));
 }
 
 export function useTrashCover(id: number | undefined) {

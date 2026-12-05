@@ -28,6 +28,10 @@ function PlayerPage() {
   const navigate = useNavigate();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const currentTrackPath = usePlayerStore((s) => s.currentTrackPath);
+  const nextTrack = usePlayerStore((s) => s.nextTrack);
+  const nextTrackPath = usePlayerStore((s) => s.nextTrackPath);
+  const prevTrack = usePlayerStore((s) => s.prevTrack);
+  const prevTrackPath = usePlayerStore((s) => s.prevTrackPath);
   const playing = usePlayerStore((s) => s.playing);
   const currentTime = usePlayerStore((s) => s.currentTime);
   const duration = usePlayerStore((s) => s.duration);
@@ -43,13 +47,19 @@ function PlayerPage() {
   const [draggingTime, setDraggingTime] = useState<number | null>(null);
   const openMenu = useTrackActionsStore((s) => s.openMenu);
   const draggingTimeRef = useRef<number | null>(null);
+  const carouselRef = useRef<HTMLDivElement>(null);
   const { coverSrc: coverUrl } = useTrackCover(currentTrackPath ?? undefined);
+  const { coverSrc: nextCoverUrl } = useTrackCover(nextTrackPath ?? undefined);
+  const { coverSrc: prevCoverUrl } = useTrackCover(prevTrackPath ?? undefined);
 
   const collapse = () => void navigate({ to: getLastLibraryPath(), replace: true });
   const { swipeProps, swipeStyle } = useSwipeDown({ onDismiss: collapse });
-  const { horizontalSwipeProps, swipeTrackStyle } = useHorizontalSwipe({
+  const { offsetX, animating, horizontalSwipeProps, swipeTrackStyle } = useHorizontalSwipe({
     onSwipeLeft: playNext,
     onSwipeRight: playPrevious,
+    canSwipeLeft: Boolean(nextTrackPath || currentTrackPath),
+    canSwipeRight: Boolean(prevTrackPath || currentTrackPath),
+    slideWidth: carouselRef.current?.clientWidth || 358,
   });
 
   const totalDuration = duration || currentTrack?.duration || 0;
@@ -63,6 +73,18 @@ function PlayerPage() {
       ? currentTrack.artists.join(', ')
       : 'Локальная медиатека';
   const albumTitle = currentTrack?.album ?? 'YAP';
+
+  const nextTitle = nextTrack?.name ?? nextTrackPath?.split(/[\\/]/).pop() ?? title;
+  const nextArtist =
+    nextTrack?.artists && nextTrack.artists.length > 0
+      ? nextTrack.artists.join(', ')
+      : artist;
+  const prevTitle = prevTrack?.name ?? prevTrackPath?.split(/[\\/]/).pop() ?? title;
+  const prevArtist =
+    prevTrack?.artists && prevTrack.artists.length > 0
+      ? prevTrack.artists.join(', ')
+      : artist;
+  const showAdjacent = offsetX !== 0 || animating;
 
   const commitDragSeek = () => {
     const target = draggingTimeRef.current;
@@ -116,25 +138,75 @@ function PlayerPage() {
 
       <div className="my-auto flex w-full flex-col gap-[16px] py-[10px]">
         <div
+          ref={carouselRef}
           {...horizontalSwipeProps}
-          style={swipeTrackStyle}
-          className="flex touch-pan-y select-none flex-col gap-[16px]"
+          className="-mx-[16px] touch-pan-y select-none overflow-hidden px-[16px]"
         >
-          <div className="flex flex-col items-center">
-            <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-[#1c1c29] bg-[#111526]">
-              {coverUrl ? (
-                <img src={coverUrl} alt={title} decoding="async" className="yap-cover-fade h-full w-full object-cover" />
-              ) : (
-                <IconTrack size={96} className="text-[#3f5bd8]" />
-              )}
-            </div>
-          </div>
+          <div style={swipeTrackStyle} className="relative">
+            {showAdjacent && prevTrackPath && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-full top-0 flex w-full flex-col gap-[16px] pr-[32px]"
+              >
+                <div className="flex flex-col items-center">
+                  <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-[#1c1c29] bg-[#111526]">
+                    {prevCoverUrl ? (
+                      <img src={prevCoverUrl} alt="" decoding="async" className="h-full w-full object-cover" />
+                    ) : (
+                      <IconTrack size={96} className="text-[#3f5bd8]" />
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-col gap-[4px]">
+                  <p className="m-0 truncate text-[24px] font-medium leading-[1.21] text-[#fafafa]">
+                    {prevTitle}
+                  </p>
+                  <p className="m-0 truncate text-[16px] font-normal text-[#a1a1aa]">{prevArtist}</p>
+                </div>
+              </div>
+            )}
 
-          <div className="flex flex-col gap-[4px]">
-            <h1 className="m-0 truncate text-[24px] font-medium leading-[1.21] text-[#fafafa]">
-              {title}
-            </h1>
-            <p className="m-0 truncate text-[16px] font-normal text-[#a1a1aa]">{artist}</p>
+            <div className="flex flex-col gap-[16px]">
+              <div className="flex flex-col items-center">
+                <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-[#1c1c29] bg-[#111526]">
+                  {coverUrl ? (
+                    <img src={coverUrl} alt={title} decoding="async" className="yap-cover-fade h-full w-full object-cover" />
+                  ) : (
+                    <IconTrack size={96} className="text-[#3f5bd8]" />
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-[4px]">
+                <h1 className="m-0 truncate text-[24px] font-medium leading-[1.21] text-[#fafafa]">
+                  {title}
+                </h1>
+                <p className="m-0 truncate text-[16px] font-normal text-[#a1a1aa]">{artist}</p>
+              </div>
+            </div>
+
+            {showAdjacent && nextTrackPath && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-full top-0 flex w-full flex-col gap-[16px] pl-[32px]"
+              >
+                <div className="flex flex-col items-center">
+                  <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-[#1c1c29] bg-[#111526]">
+                    {nextCoverUrl ? (
+                      <img src={nextCoverUrl} alt="" decoding="async" className="h-full w-full object-cover" />
+                    ) : (
+                      <IconTrack size={96} className="text-[#3f5bd8]" />
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-col gap-[4px]">
+                  <p className="m-0 truncate text-[24px] font-medium leading-[1.21] text-[#fafafa]">
+                    {nextTitle}
+                  </p>
+                  <p className="m-0 truncate text-[16px] font-normal text-[#a1a1aa]">{nextArtist}</p>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

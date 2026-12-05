@@ -2,12 +2,14 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'preact/hooks';
 import { IconX } from '@/components/Icons';
 import { invalidateCatalog } from '@/hooks/useLibrary';
+import { useSwipeDown } from '@/hooks/useSwipeDown';
 import { useTrackActionsStore } from '@/stores/trackActionsStore';
 import { toast } from '@/utils/toast';
 
 export function TrackEditModal() {
   const track = useTrackActionsStore((s) => s.editTrack);
   const closeAll = useTrackActionsStore((s) => s.closeAll);
+  const { swipeProps, swipeStyle } = useSwipeDown({ onDismiss: closeAll });
 
   const [name, setName] = useState('');
   const [artists, setArtists] = useState('');
@@ -94,10 +96,13 @@ export function TrackEditModal() {
       onClick={closeAll}
     >
       <form
+        {...swipeProps}
+        style={swipeStyle}
         onSubmit={(e) => void handleSave(e)}
         onClick={(e) => e.stopPropagation()}
-        className="yap-sheet-enter flex max-h-[88dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-[#27272a] bg-[#141418] px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
+        className="yap-sheet-enter flex max-h-[88dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-[#27272a] bg-[#141418] px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px]"
       >
+        <div className="mx-auto mb-[10px] h-[4px] w-[38px] flex-none rounded-full bg-[#3f3f46]" />
         <div className="mb-[12px] flex flex-none items-center justify-between">
           <h2 className="m-0 text-[17px] font-medium text-[#fafafa]">Редактирование тегов</h2>
           <button

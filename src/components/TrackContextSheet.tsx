@@ -11,6 +11,7 @@ import {
 } from '@/components/Icons';
 import { TrackArtwork } from '@/components/TrackArtwork';
 import { invalidateCatalog } from '@/hooks/useLibrary';
+import { useSwipeDown } from '@/hooks/useSwipeDown';
 import { addTrackToQueue } from '@/stores/playerStore';
 import { useTrackActionsStore } from '@/stores/trackActionsStore';
 import { isTauri } from '@/utils/isTauri';
@@ -22,6 +23,7 @@ export function TrackContextSheet() {
   const openEdit = useTrackActionsStore((s) => s.openEdit);
   const openAddToPlaylist = useTrackActionsStore((s) => s.openAddToPlaylist);
   const closeAll = useTrackActionsStore((s) => s.closeAll);
+  const { swipeProps, swipeStyle } = useSwipeDown({ onDismiss: closeAll });
 
   if (!track) return null;
 
@@ -50,6 +52,8 @@ export function TrackContextSheet() {
       onClick={closeAll}
     >
       <div
+        {...swipeProps}
+        style={swipeStyle}
         onClick={(e) => e.stopPropagation()}
         className="yap-sheet-enter w-full max-w-[480px] rounded-t-[24px] border-t border-[#27272a] bg-[#141418] px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px]"
       >
@@ -144,7 +148,7 @@ export function TrackContextSheet() {
             className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-[#fca5a5] hover:bg-[#1c1c1f]"
           >
             <IconTrash size={20} className="text-[#fca5a5]" />
-            <span>Удалить в корзину</span>
+            <span>В корзину</span>
           </button>
         </div>
       </div>

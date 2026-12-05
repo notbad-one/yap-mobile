@@ -29,6 +29,7 @@ type AudioSnapshot = {
   queueLength: number;
   queuePaths?: string[];
   nextPath: string | null;
+  previousPath?: string | null;
   clipId: number | null;
   timeline: number;
   shuffle: boolean;
@@ -98,6 +99,8 @@ type PlayerState = {
   currentTrackPath: string | null;
   nextTrackPath: string | null;
   nextTrack: Track | null;
+  prevTrackPath: string | null;
+  prevTrack: Track | null;
   clipId: number | null;
   timeline: number;
   playing: boolean;
@@ -154,7 +157,9 @@ const syncAndroidMediaNotification = (force = false) => {
 let saveInFlight: Promise<void> | undefined;
 let trackLookup = 0;
 let nextTrackLookup = 0;
+let prevTrackLookup = 0;
 let prefetchedPath: string | null = null;
+let prefetchedPrevPath: string | null = null;
 
 const refreshCurrentTrack = (path: string | null) => {
   const lookup = ++trackLookup;
@@ -176,6 +181,16 @@ const refreshNextTrack = (path: string | null) => {
       usePlayerStore.setState({ nextTrack: track ?? null });
     }
   }).catch((error) => console.warn('Could not load next track metadata', error));
+};
+
+const refreshPrevTrack = (path: string | null) => {
+  const lookup = ++prevTrackLookup;
+  if (!path) return;
+  void tracksByPaths([path]).then(([track]) => {
+    if (lookup === prevTrackLookup && usePlayerStore.getState().prevTrackPath === path) {
+      usePlayerStore.setState({ prevTrack: track ?? null });
+    }
+  }).catch((error) => console.warn('Could not load previous track metadata', error));
 };
 
 const persistedState = () => {
@@ -203,9 +218,15 @@ const applySnapshot = (snapshot: AudioSnapshot) => {
   const state = usePlayerStore.getState();
   const currentTrack = snapshot.path === state.currentTrackPath
     ? state.currentTrack
-    : snapshot.path === state.nextTrackPath ? state.nextTrack : null;
-  const nextMetadataPath = snapshot.transition || useSettingsStore.getState().transitions.enabled ? snapshot.nextPath : null;
+    : snapshot.path === state.nextTrackPath
+      ? state.nextTrack
+      : snapshot.path === state.prevTrackPath
+        ? state.prevTrack
+        : null;
+  const nextMetadataPath = snapshot.nextPath ?? null;
+  const prevMetadataPath = snapshot.previousPath ?? null;
   const nextTrackChanged = nextMetadataPath !== prefetchedPath;
+  const prevTrackChanged = prevMetadataPath !== prefetchedPrevPath;
 
   usePlayerStore.setState({
     queueGeneration: snapshot.queueGeneration,
@@ -216,6 +237,8 @@ const applySnapshot = (snapshot: AudioSnapshot) => {
     currentTrackPath: snapshot.path,
     nextTrackPath: snapshot.nextPath,
     nextTrack: nextTrackChanged ? null : state.nextTrack,
+    prevTrackPath: prevMetadataPath,
+    prevTrack: prevTrackChanged ? null : state.prevTrack,
     clipId: snapshot.clipId,
     timeline: snapshot.timeline,
     playing: snapshot.playing,
@@ -235,6 +258,10 @@ const applySnapshot = (snapshot: AudioSnapshot) => {
   if (nextTrackChanged) {
     prefetchedPath = nextMetadataPath;
     refreshNextTrack(nextMetadataPath);
+  }
+  if (prevTrackChanged) {
+    prefetchedPrevPath = prevMetadataPath;
+    refreshPrevTrack(prevMetadataPath);
   }
   const paused = previous?.playing && !snapshot.playing;
   const checkpoint = snapshot.playing && Date.now() - lastSavedAt >= 5000;
@@ -428,6 +455,10 @@ export const usePlayerStore = create<PlayerState>((_set, get) => {
         duration: state.duration,
         currentTrack: state.currentTrack,
         currentTrackPath: state.currentTrackPath,
+        nextTrack: state.nextTrack,
+        nextTrackPath: state.nextTrackPath,
+        prevTrack: state.prevTrack,
+        prevTrackPath: state.prevTrackPath,
         queueIndex: state.queueIndex,
         queueGeneration: state.queueGeneration,
         shuffle: state.shuffle,
@@ -440,6 +471,8 @@ export const usePlayerStore = create<PlayerState>((_set, get) => {
   queueIndex: 0,
   nextTrackPath: null,
   nextTrack: null,
+  prevTrackPath: null,
+  prevTrack: null,
   clipId: null,
   timeline: 0,
   shuffle: false,

@@ -320,6 +320,7 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     queue_paths: Option<Vec<String>>,
     next_path: Option<String>,
+    previous_path: Option<String>,
     clip_id: Option<u64>,
     timeline: u64,
     shuffle: bool,
@@ -595,6 +596,7 @@ impl Engine {
                 queue_length: 0,
                 queue_paths: None,
                 next_path: None,
+                previous_path: None,
                 clip_id: None,
                 timeline: 0,
                 shuffle: false,
@@ -796,6 +798,22 @@ impl Engine {
             }
             _ => self.order.get(self.index + 1).copied(),
         }
+    }
+
+    fn previous_queue_track(&self) -> Option<usize> {
+        let len = self.order.len();
+        if len <= 1 {
+            return None;
+        }
+        if self.index == 0 {
+            if self.continues_shuffling() {
+                if let Some(prev) = &self.previous_shuffle {
+                    return prev.last().copied();
+                }
+            }
+            return self.order.last().copied();
+        }
+        self.order.get(self.index - 1).copied()
     }
 
     fn open(&mut self, position: f64, playing: bool) -> Result<(), String> {
@@ -1258,6 +1276,10 @@ impl Engine {
         self.snapshot.queue_length = self.order.len();
         self.snapshot.next_path = self
             .next_queue_track()
+            .and_then(|index| self.queue.get(index))
+            .map(|track| track.path.clone());
+        self.snapshot.previous_path = self
+            .previous_queue_track()
             .and_then(|index| self.queue.get(index))
             .map(|track| track.path.clone());
         self.snapshot.transition = self.transition_preview();

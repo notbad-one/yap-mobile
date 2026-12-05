@@ -248,6 +248,10 @@ class WebAudioEngine {
     duration: number;
     currentTrack: Track | null;
     currentTrackPath: string | null;
+    nextTrack: Track | null;
+    nextTrackPath: string | null;
+    prevTrack: Track | null;
+    prevTrackPath: string | null;
     queueIndex: number;
     queueGeneration: number;
     shuffle: boolean;
@@ -275,12 +279,22 @@ class WebAudioEngine {
 
   private emit() {
     const track = this.queue[this.index] ?? null;
+    const nextTrack =
+      this.queue.length > 1 ? (this.queue[(this.index + 1) % this.queue.length] ?? null) : null;
+    const prevTrack =
+      this.queue.length > 1
+        ? (this.queue[(this.index - 1 + this.queue.length) % this.queue.length] ?? null)
+        : null;
     this.listener?.({
       playing: !this.audio.paused && Boolean(track),
       currentTime: this.audio.currentTime || 0,
       duration: Number.isFinite(this.audio.duration) ? this.audio.duration : track?.duration ?? 0,
       currentTrack: track,
       currentTrackPath: track?.path ?? null,
+      nextTrack,
+      nextTrackPath: nextTrack?.path ?? null,
+      prevTrack,
+      prevTrackPath: prevTrack?.path ?? null,
       queueIndex: this.index,
       queueGeneration: this.generation,
       shuffle: this.shuffle,

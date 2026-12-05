@@ -1,5 +1,8 @@
+import { useRef } from 'preact/hooks';
 import { IconAlbum, IconDisc, IconPlaylist, IconTrack, IconUser } from '@/components/Icons';
-import { useTrackCover } from '@/hooks/useTrackCover';
+import { useIntersection } from '@/hooks/useIntersection';
+import { useCatalogRevision } from '@/hooks/useLibrary';
+import { hasCachedTrackCover, useTrackCover } from '@/hooks/useTrackCover';
 
 type TrackArtworkProps = {
   path?: string | null;
@@ -9,6 +12,7 @@ type TrackArtworkProps = {
   iconSize?: number;
   rounded?: string;
   className?: string;
+  lazy?: boolean;
 };
 
 export function TrackArtwork({
@@ -19,8 +23,14 @@ export function TrackArtwork({
   iconSize = 18,
   rounded = 'rounded-[6px]',
   className = '',
+  lazy = true,
 }: TrackArtworkProps) {
-  const { coverSrc: coverUrl } = useTrackCover(path ?? undefined);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const revision = useCatalogRevision((s) => s.revision);
+  const alreadyCached = hasCachedTrackCover(path ?? undefined, revision);
+  const visible = useIntersection(containerRef, '220px');
+  const shouldLoad = Boolean(path) && (!lazy || alreadyCached || visible);
+  const { coverSrc: coverUrl } = useTrackCover(path ?? undefined, shouldLoad);
 
   const IconComponent =
     kind === 'album'
@@ -35,6 +45,7 @@ export function TrackArtwork({
 
   return (
     <div
+      ref={containerRef}
       style={{ width: `${size}px`, height: `${size}px` }}
       className={`relative flex flex-none items-center justify-center overflow-hidden ${rounded} ${
         active ? 'bg-[#181c29]' : 'bg-[#050506]'
@@ -44,7 +55,6 @@ export function TrackArtwork({
         <img
           src={coverUrl}
           alt=""
-          loading="lazy"
           decoding="async"
           className="yap-cover-fade h-full w-full object-cover"
         />

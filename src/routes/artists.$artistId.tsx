@@ -139,7 +139,7 @@ function ArtistDetailPage() {
             <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Альбомы</h2>
             <button
               type="button"
-              onClick={() => void navigate({ to: '/albums' })}
+              onClick={() => void navigate({ to: '/albums', search: { artist: artistName } })}
               className="text-[12px] font-medium text-[#6e8bf5]"
             >
               Показать все
@@ -267,12 +267,12 @@ function ArtistDetailPage() {
                 type="button"
                 onClick={() => {
                   setMenuOpen(false);
-                  void navigate({ to: '/albums' });
+                  void navigate({ to: '/albums', search: { artist: artistName } });
                 }}
                 className="flex h-[46px] items-center gap-[12px] rounded-[12px] px-[10px] text-left text-[15px] text-[#fafafa] hover:bg-[#1c1c1f]"
               >
                 <IconAlbum size={18} className="text-[#a1a1aa]" />
-                <span>Открыть все альбомы</span>
+                <span>Все альбомы исполнителя</span>
               </button>
             </div>
           </div>

@@ -233,13 +233,11 @@
 }
 
 .yap-list-item {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 60px;
+  contain: layout style;
 }
 
 .yap-grid-card {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 231px;
+  contain: layout style;
 }
 
 .yap-toaster-layer .yap-toast-stack {

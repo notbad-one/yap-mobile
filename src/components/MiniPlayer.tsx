@@ -9,6 +9,10 @@ export function MiniPlayer() {
   const navigate = useNavigate();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const currentTrackPath = usePlayerStore((s) => s.currentTrackPath);
+  const nextTrack = usePlayerStore((s) => s.nextTrack);
+  const nextTrackPath = usePlayerStore((s) => s.nextTrackPath);
+  const prevTrack = usePlayerStore((s) => s.prevTrack);
+  const prevTrackPath = usePlayerStore((s) => s.prevTrackPath);
   const playing = usePlayerStore((s) => s.playing);
   const currentTime = usePlayerStore((s) => s.currentTime);
   const duration = usePlayerStore((s) => s.duration);
@@ -17,9 +21,15 @@ export function MiniPlayer() {
   const playPrevious = usePlayerStore((s) => s.playPrevious);
 
   const { coverSrc: coverUrl } = useTrackCover(currentTrackPath ?? undefined);
-  const { horizontalSwipeProps, swipeTrackStyle, consumeDidSwipe } = useHorizontalSwipe({
+  const { coverSrc: nextCoverUrl } = useTrackCover(nextTrackPath ?? undefined);
+  const { coverSrc: prevCoverUrl } = useTrackCover(prevTrackPath ?? undefined);
+  const { offsetX, animating, horizontalSwipeProps, swipeTrackStyle, consumeDidSwipe } = useHorizontalSwipe({
     onSwipeLeft: playNext,
     onSwipeRight: playPrevious,
+    canSwipeLeft: Boolean(nextTrackPath || currentTrackPath),
+    canSwipeRight: Boolean(prevTrackPath || currentTrackPath),
+    slideWidth: 250,
+    threshold: 48,
   });
 
   if (!currentTrack && !currentTrackPath) {
@@ -34,6 +44,13 @@ export function MiniPlayer() {
   const totalDuration = duration || currentTrack?.duration || 0;
   const progress =
     totalDuration > 0 ? Math.min(100, Math.max(0, (currentTime / totalDuration) * 100)) : 0;
+  const nextTitle = nextTrack?.name ?? nextTrackPath?.split(/[\\/]/).pop() ?? title;
+  const nextArtist =
+    nextTrack?.artists && nextTrack.artists.length > 0 ? nextTrack.artists.join(', ') : artist;
+  const prevTitle = prevTrack?.name ?? prevTrackPath?.split(/[\\/]/).pop() ?? title;
+  const prevArtist =
+    prevTrack?.artists && prevTrack.artists.length > 0 ? prevTrack.artists.join(', ') : artist;
+  const showAdjacent = offsetX !== 0 || animating;
 
   return (
     <div
@@ -53,22 +70,72 @@ export function MiniPlayer() {
       className="flex h-[80px] w-full touch-pan-y select-none flex-col justify-between overflow-hidden rounded-[18px] border border-[#27272a] bg-[#18181b] px-[14px] py-[11px] active:scale-[0.99]"
     >
       <div className="flex w-full items-center justify-between gap-[12px]">
-        <div style={swipeTrackStyle} className="flex min-w-0 flex-1 items-center gap-[12px]">
-          <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-[#2f4bbe]">
-            {coverUrl ? (
-              <img src={coverUrl} alt="" decoding="async" className="yap-cover-fade h-full w-full object-cover" />
-            ) : (
-              <IconDisc size={24} className="text-[#fafafa]" />
+        <div className="min-w-0 flex-1 overflow-hidden">
+          <div style={swipeTrackStyle} className="relative">
+            {showAdjacent && prevTrackPath && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-full top-0 flex w-full items-center gap-[12px] pr-[16px]"
+              >
+                <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-[#2f4bbe]">
+                  {prevCoverUrl ? (
+                    <img src={prevCoverUrl} alt="" decoding="async" className="h-full w-full object-cover" />
+                  ) : (
+                    <IconDisc size={24} className="text-[#fafafa]" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="m-0 truncate text-[15px] font-medium leading-[1.22] text-[#fafafa]">
+                    {prevTitle}
+                  </p>
+                  <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-[#a1a1aa]">
+                    {prevArtist}
+                  </p>
+                </div>
+              </div>
             )}
-          </div>
 
-          <div className="min-w-0 flex-1">
-            <p className="m-0 truncate text-[15px] font-medium leading-[1.22] text-[#fafafa]">
-              {title}
-            </p>
-            <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-[#a1a1aa]">
-              {artist} · {formatPlaybackTime(currentTime)} / {formatPlaybackTime(totalDuration)}
-            </p>
+            <div className="flex min-w-0 items-center gap-[12px]">
+              <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-[#2f4bbe]">
+                {coverUrl ? (
+                  <img src={coverUrl} alt="" decoding="async" className="yap-cover-fade h-full w-full object-cover" />
+                ) : (
+                  <IconDisc size={24} className="text-[#fafafa]" />
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <p className="m-0 truncate text-[15px] font-medium leading-[1.22] text-[#fafafa]">
+                  {title}
+                </p>
+                <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-[#a1a1aa]">
+                  {artist} · {formatPlaybackTime(currentTime)} / {formatPlaybackTime(totalDuration)}
+                </p>
+              </div>
+            </div>
+
+            {showAdjacent && nextTrackPath && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-full top-0 flex w-full items-center gap-[12px] pl-[16px]"
+              >
+                <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-[#2f4bbe]">
+                  {nextCoverUrl ? (
+                    <img src={nextCoverUrl} alt="" decoding="async" className="h-full w-full object-cover" />
+                  ) : (
+                    <IconDisc size={24} className="text-[#fafafa]" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="m-0 truncate text-[15px] font-medium leading-[1.22] text-[#fafafa]">
+                    {nextTitle}
+                  </p>
+                  <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-[#a1a1aa]">
+                    {nextArtist}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
