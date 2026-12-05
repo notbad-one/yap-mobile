@@ -25,12 +25,16 @@ export type ResolverMode = 'off' | 'local' | 'remote';
 
 export type MetadataSource = 'auto' | 'ommr' | 'itunes' | 'musicBrainz' | 'genius' | 'off';
 export type LyricsSource = 'auto' | 'local' | import('@/utils/lyrica').LyricaProvider | 'genius';
+export type DownloadBackend = 'youtube' | 'soundcloudrips';
+export type SoundCloudRipsFormat = 'mp3' | 'm4a' | 'flac' | 'wav' | 'opus' | 'ogg' | 'aac' | 'webm';
 export type ToolName = 'yt-dlp' | 'ffmpeg' | 'ommr' | 'lyrica' | 'genius';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type VolumeGestureBinding = { modifiers: number; key: string | null };
 
 export type Settings = {
   theme: ThemeMode;
+  downloadBackend: DownloadBackend;
+  soundcloudRipsFormat: SoundCloudRipsFormat;
   metadataSource: MetadataSource;
   showExternalAlbumTracks: boolean;
   lyricsSource: LyricsSource;

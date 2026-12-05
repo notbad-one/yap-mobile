@@ -66,21 +66,21 @@ impl VideoFormat {
 
 #[derive(Serialize)]
 pub(crate) struct SearchResult {
-    id: String,
-    title: String,
-    artist: Option<String>,
-    duration: Option<f64>,
-    thumbnail: Option<String>,
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) artist: Option<String>,
+    pub(crate) duration: Option<f64>,
+    pub(crate) thumbnail: Option<String>,
     #[serde(rename = "videoAvailable")]
-    video_available: Option<bool>,
-    clip_title: bool,
+    pub(crate) video_available: Option<bool>,
+    pub(crate) clip_title: bool,
 }
 
 fn nonempty(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|text| !text.is_empty())
 }
 
-fn thumbnail_url(text: &str) -> bool {
+pub(crate) fn thumbnail_url(text: &str) -> bool {
     Url::parse(text).is_ok_and(|url| {
         url.scheme() == "https"
             && url.host_str().is_some_and(|host| {
@@ -344,45 +344,61 @@ pub(crate) async fn search_yt_dlp(
     if query.chars().count() < 2 || query.len() > 2048 || query.contains(char::is_control) {
         return Err(YtDlpError::InvalidQuery);
     }
-    let path = installed_yt_dlp(&app).await?;
-    if let Some(id) = direct_video(query) {
-        let url = source_video_url(&id)?;
-        let items = run_search(&path.path, &url, false, "1").await?;
-        return Ok(items
-            .into_iter()
-            .filter(|item| item.id == id)
-            .filter_map(|item| item.result())
-            .collect());
+    if !super::enabled::tool_enabled(&app, super::install::Tool::YtDlp) {
+        return Err(YtDlpError::Disabled);
     }
-
-    let music = music_url(query)?;
-    let video = format!("ytsearch16:{query}");
-    let (songs, videos) = tokio::join!(
-        run_search(&path.path, music.as_str(), true, "12"),
-        run_search(&path.path, &video, true, "16")
-    );
-    let (songs, videos) = match (songs, videos) {
-        (Ok(songs), Ok(videos)) => (songs, videos),
-        (Ok(songs), Err(_)) if !songs.is_empty() => (songs, Vec::new()),
-        (Err(_), Ok(videos)) if !videos.is_empty() => (Vec::new(), videos),
-        (Err(error), _) | (_, Err(error)) => return Err(error),
-    };
-
-    let mut songs = songs.iter().filter_map(Item::result).collect::<Vec<_>>();
-    let mut videos = videos.iter().filter_map(Item::result).collect::<Vec<_>>();
-    let mut seen = HashSet::new();
-    songs.retain(|song| seen.insert(song.id.clone()));
-    // Resolve track credits before falling back to the channel of the matching video.
-    fill_missing_artists(&path.path, &mut songs).await;
-    for song in &mut songs {
-        if let Some(video) = videos.iter().find(|video| video.id == song.id) {
-            song.artist = song.artist.take().or_else(|| video.artist.clone());
-            song.duration = song.duration.or(video.duration);
-            song.clip_title |= video.clip_title;
+    #[cfg(target_os = "android")]
+    {
+        super::native::search_youtube(query, direct_video(query).as_deref()).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let path = match installed_yt_dlp(&app).await {
+            Ok(path) => path,
+            Err(YtDlpError::Missing) => {
+                return super::native::search_youtube(query, direct_video(query).as_deref()).await;
+            }
+            Err(error) => return Err(error),
+        };
+        if let Some(id) = direct_video(query) {
+            let url = source_video_url(&id)?;
+            let items = run_search(&path.path, &url, false, "1").await?;
+            return Ok(items
+                .into_iter()
+                .filter(|item| item.id == id)
+                .filter_map(|item| item.result())
+                .collect());
         }
+
+        let music = music_url(query)?;
+        let video = format!("ytsearch16:{query}");
+        let (songs, videos) = tokio::join!(
+            run_search(&path.path, music.as_str(), true, "12"),
+            run_search(&path.path, &video, true, "16")
+        );
+        let (songs, videos) = match (songs, videos) {
+            (Ok(songs), Ok(videos)) => (songs, videos),
+            (Ok(songs), Err(_)) if !songs.is_empty() => (songs, Vec::new()),
+            (Err(_), Ok(videos)) if !videos.is_empty() => (Vec::new(), videos),
+            (Err(error), _) | (_, Err(error)) => return Err(error),
+        };
+
+        let mut songs = songs.iter().filter_map(Item::result).collect::<Vec<_>>();
+        let mut videos = videos.iter().filter_map(Item::result).collect::<Vec<_>>();
+        let mut seen = HashSet::new();
+        songs.retain(|song| seen.insert(song.id.clone()));
+        // Resolve track credits before falling back to the channel of the matching video.
+        fill_missing_artists(&path.path, &mut songs).await;
+        for song in &mut songs {
+            if let Some(video) = videos.iter().find(|video| video.id == song.id) {
+                song.artist = song.artist.take().or_else(|| video.artist.clone());
+                song.duration = song.duration.or(video.duration);
+                song.clip_title |= video.clip_title;
+            }
+        }
+        videos.retain(|video| !seen.contains(&video.id));
+        Ok(rank(query, songs, videos))
     }
-    videos.retain(|video| !seen.contains(&video.id));
-    Ok(rank(query, songs, videos))
 }
 
 async fn fill_missing_artists(path: &Path, results: &mut [SearchResult]) {

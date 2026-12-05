@@ -1,5 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { create } from 'zustand';
+import { type DownloadBackend, type SoundCloudRipsFormat } from '@/types/Settings';
 import { type Track } from '@/types/Track';
 import { logError } from '@/utils/appLogs';
 
@@ -28,7 +29,7 @@ export const ytDlpFailureMessage = {
   invalidDownload: 'Не удалось запустить загрузку. Попробуйте ещё раз.',
   downloadCancelled: 'Загрузка отменена.',
   downloadTimedOut: 'Загрузка не завершилась за отведённое время.',
-  downloadFailed: 'yt-dlp не смог скачать аудио. Попробуйте ещё раз.',
+  downloadFailed: 'Не удалось скачать аудио. Попробуйте ещё раз или смените источник в настройках.',
   ageRestricted: 'Для этого видео источник требует входа и подтверждения возраста.',
   targetUnavailable: 'Выбранная папка медиатеки недоступна для записи.',
   importFailed: 'Не удалось добавить скачанный файл в медиатеку.',
@@ -128,12 +129,20 @@ export const runYtDlpDownload = async (
   folderIndex: number,
   onProgress: (progress: MusicDownloadProgress) => void,
   withVideo: boolean,
+  backend?: DownloadBackend,
+  format?: SoundCloudRipsFormat,
 ) => {
   const progress = new Channel<MusicDownloadProgress>();
   progress.onmessage = onProgress;
   try {
     return await invoke<{ track: Track; alreadyPresent: boolean }>('download_yt_dlp', {
-      id, videoId, folderIndex, progress, withVideo,
+      id,
+      videoId,
+      folderIndex,
+      progress,
+      withVideo,
+      backend,
+      format,
     });
   } catch (error) {
     throw new YtDlpError(handleYtDlpFailure(error));

@@ -1,3 +1,4 @@
+import { listen } from '@tauri-apps/api/event';
 import { loadCatalog } from '@/utils/parseMusic';
 import { startLibrarySync } from '@/stores/librarySyncStore';
 import { startPlayer } from '@/stores/playerStore';
@@ -55,6 +56,11 @@ export const startStores = async () => {
   ]);
   await startPlayer().catch(() => undefined);
   startLibrarySync();
+  void listen<string>('download-folder-added', ({ payload }) => {
+    if (payload) {
+      useSettingsStore.getState().addMusicFolder(payload);
+    }
+  }).catch(() => undefined);
   useUpdaterStore.getState().initVersion();
   window.setTimeout(() => {
     void useUpdaterStore.getState().checkForUpdates(false);

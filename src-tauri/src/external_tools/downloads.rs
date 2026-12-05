@@ -16,7 +16,7 @@ use lofty::{
     tag::{items::Timestamp, Accessor, ItemKey, Tag},
 };
 use serde::{Deserialize, Serialize};
-use tauri::{ipc::Channel, Manager, State};
+use tauri::{ipc::Channel, Emitter, Manager, State};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, BufReader},
     process::{Child, ChildStdout},
@@ -35,7 +35,7 @@ const INFO_FILE: &str = "source.info.json";
 const MAX_COVER_SIZE: u64 = 2 * 1024 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum JobPhase {
+pub(crate) enum JobPhase {
     Running,
     Cancelled,
     Importing,
@@ -156,9 +156,17 @@ pub(crate) async fn download_yt_dlp(
     video_id: String,
     folder_index: usize,
     with_video: Option<bool>,
+    backend: Option<String>,
+    format: Option<String>,
     progress: Channel<DownloadProgress>,
 ) -> Result<DownloadResult, YtDlpError> {
     let url = source_video_url(&video_id)?;
+    let use_soundcloudrips = backend
+        .as_deref()
+        .is_some_and(|value| value.eq_ignore_ascii_case("soundcloudrips"));
+    if !super::enabled::tool_enabled(&app, super::install::Tool::YtDlp) {
+        return Err(YtDlpError::Disabled);
+    }
     let active = downloads.start(id)?;
     let _ = progress.send(DownloadProgress::Preparing);
     let existing = {
@@ -189,35 +197,19 @@ pub(crate) async fn download_yt_dlp(
             already_present: true,
         });
     }
-    let configured_root = folders
-        .configured
-        .lock()
-        .map_err(|_| YtDlpError::TargetUnavailable)?
-        .get(folder_index)
-        .cloned()
-        .ok_or(YtDlpError::TargetUnavailable)?;
-    let root = tokio::fs::canonicalize(&configured_root)
-        .await
-        .map_err(|_| YtDlpError::TargetUnavailable)?;
-    if !folders
-        .canonical
-        .lock()
-        .map_err(|_| YtDlpError::TargetUnavailable)?
-        .contains(&root)
-    {
-        return Err(YtDlpError::TargetUnavailable);
-    }
-
-    let executable = installed_yt_dlp(&app).await?;
-    let stage = tempfile::Builder::new()
-        .prefix(".yap-download-")
-        .tempdir_in(&root)
-        .map_err(|error| {
-            eprintln!("yt-dlp staging: {error}");
-            YtDlpError::TargetUnavailable
-        })?;
+    let (configured_root, root, stage) =
+        resolve_writable_stage(&app, &folders, folder_index).await?;
     let stage_path = stage.path().to_path_buf();
-    let ffmpeg = if with_video == Some(true) {
+    let executable = if use_soundcloudrips || cfg!(target_os = "android") {
+        None
+    } else {
+        match installed_yt_dlp(&app).await {
+            Ok(tool) => Some(tool),
+            Err(YtDlpError::Missing) => None,
+            Err(error) => return Err(error),
+        }
+    };
+    let ffmpeg = if with_video == Some(true) && executable.is_some() {
         super::ffmpeg::installed(&app).await.ok().flatten()
     } else {
         None
@@ -225,20 +217,41 @@ pub(crate) async fn download_yt_dlp(
     let video_id_for_cache = video_id.clone();
     let video_app = app.clone();
     let result = async {
-        let output = fetch_media(
-            &executable.path,
-            &stage_path,
-            &url,
-            if with_video == Some(true) {
-                DownloadKind::Combined(ffmpeg.as_ref().map(|tool| tool.path.as_path()))
-            } else {
-                DownloadKind::Audio
-            },
-            &active.job,
-            &progress,
-        )
-        .await;
-        drop(executable);
+        let mut cancel_rx = active.job.phase.subscribe();
+        let output = if use_soundcloudrips {
+            super::native::download_soundcloudrips(
+                &stage_path,
+                &video_id,
+                format.as_deref(),
+                &mut cancel_rx,
+                &progress,
+            )
+            .await
+        } else if let Some(executable) = executable {
+            let fetched = fetch_media(
+                &executable.path,
+                &stage_path,
+                &url,
+                if with_video == Some(true) {
+                    DownloadKind::Combined(ffmpeg.as_ref().map(|tool| tool.path.as_path()))
+                } else {
+                    DownloadKind::Audio
+                },
+                &active.job,
+                &progress,
+            )
+            .await;
+            drop(executable);
+            fetched
+        } else {
+            super::native::download_youtube(
+                &stage_path,
+                &video_id,
+                &mut cancel_rx,
+                &progress,
+            )
+            .await
+        };
         let output = output?;
         let _ = progress.send(DownloadProgress::WaitingForLibrary);
         let writer = {
@@ -306,6 +319,99 @@ pub(crate) async fn download_yt_dlp(
         }
     }
     result
+}
+
+async fn try_configured_stage(
+    configured_root: String,
+    canonical_roots: &[PathBuf],
+) -> Option<(String, PathBuf, tempfile::TempDir)> {
+    let root = tokio::fs::canonicalize(&configured_root).await.ok()?;
+    if !canonical_roots.contains(&root) {
+        return None;
+    }
+    let stage = tempfile::Builder::new()
+        .prefix(".yap-download-")
+        .tempdir_in(&root)
+        .ok()?;
+    Some((configured_root, root, stage))
+}
+
+async fn resolve_writable_stage(
+    app: &tauri::AppHandle,
+    folders: &MusicFolders,
+    folder_index: usize,
+) -> Result<(String, PathBuf, tempfile::TempDir), YtDlpError> {
+    let (configured_list, canonical_roots) = {
+        let configured = folders
+            .configured
+            .lock()
+            .map_err(|_| YtDlpError::TargetUnavailable)?
+            .clone();
+        let canonical = folders
+            .canonical
+            .lock()
+            .map_err(|_| YtDlpError::TargetUnavailable)?
+            .clone();
+        (configured, canonical)
+    };
+
+    if let Some(target) = configured_list.get(folder_index).cloned() {
+        if let Some(ok) = try_configured_stage(target, &canonical_roots).await {
+            return Ok(ok);
+        }
+    }
+    for candidate in &configured_list {
+        if let Some(ok) = try_configured_stage(candidate.clone(), &canonical_roots).await {
+            return Ok(ok);
+        }
+    }
+
+    // On Android scoped storage, direct external roots (/storage/emulated/0/Music) can be
+    // read-only for std::fs; fall back to the app-owned audio/data Music directory so downloads work.
+    let mut fallback_candidates = Vec::new();
+    if let Ok(audio_dir) = app.path().audio_dir() {
+        fallback_candidates.push(audio_dir.join("YAP"));
+    }
+    if let Ok(app_data) = app.path().app_data_dir() {
+        fallback_candidates.push(app_data.join("Downloads"));
+    }
+    for dir in fallback_candidates {
+        if tokio::fs::create_dir_all(&dir).await.is_err() {
+            continue;
+        }
+        let Ok(root) = tokio::fs::canonicalize(&dir).await else {
+            continue;
+        };
+        let Ok(stage) = tempfile::Builder::new()
+            .prefix(".yap-download-")
+            .tempdir_in(&root)
+        else {
+            continue;
+        };
+        let Some(dir_str) = dir.to_str().map(str::to_owned) else {
+            continue;
+        };
+        {
+            let mut configured = folders
+                .configured
+                .lock()
+                .map_err(|_| YtDlpError::TargetUnavailable)?;
+            if !configured.contains(&dir_str) {
+                configured.push(dir_str.clone());
+            }
+            let mut canonical = folders
+                .canonical
+                .lock()
+                .map_err(|_| YtDlpError::TargetUnavailable)?;
+            if !canonical.contains(&root) {
+                canonical.push(root.clone());
+            }
+        }
+        let _ = app.emit("download-folder-added", &dir_str);
+        return Ok((dir_str, root, stage));
+    }
+
+    Err(YtDlpError::TargetUnavailable)
 }
 
 const VIDEO_FORMAT: &str = "best[height<=720][ext=mp4][vcodec^=avc1][acodec^=mp4a]/best[ext=mp4][vcodec^=avc1][acodec^=mp4a]";
@@ -816,8 +922,8 @@ fn write_file_tags(
     tags: &external::DownloadTags,
     cover: Option<&[u8]>,
 ) {
-    // WebM and other files still get the same metadata and cover through the catalog.
-    if !matches!(extension, "mp3" | "m4a") {
+    // WAV/WebM/AAC files still get full metadata and cover through the catalog.
+    if !matches!(extension, "mp3" | "m4a" | "flac" | "ogg" | "opus") {
         return;
     }
     let result = (|| -> library::LibraryResult<()> {

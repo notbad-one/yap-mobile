@@ -1,30 +1,40 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { ExternalResultRow } from '@/components/ExternalResultRow';
 import {
   IconCalendar,
   IconClock,
   IconFolder,
+  IconRefresh,
   IconTrack,
   IconX,
 } from '@/components/Icons';
 import { SearchBar } from '@/components/SearchBar';
 import { TrackArtwork } from '@/components/TrackArtwork';
 import { TrackRow } from '@/components/TrackRow';
-import { useCollections, useTrackPages } from '@/hooks/useLibrary';
+import { useCollections, useExternalTracks, useTrackPages } from '@/hooks/useLibrary';
 import { usePlayerStore } from '@/stores/playerStore';
 import { addSearchHistory, useSearchHistory } from '@/stores/searchHistory';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { formatTrackCount } from '@/utils/collections';
+import { isTauri } from '@/utils/isTauri';
+import {
+  cancelMusicDownload,
+  downloadAndPlayMusic,
+  useMusicDownload,
+} from '@/utils/musicDownload';
+import { type MusicSearchResult, runYtDlpSearch } from '@/utils/ytDlp';
 
 export const Route = createFileRoute('/search')({
   component: SearchPage,
 });
 
-type FilterTab = 'all' | 'tracks' | 'albums' | 'artists' | 'playlists';
+type FilterTab = 'all' | 'tracks' | 'youtube' | 'albums' | 'artists' | 'playlists';
 
 const FILTER_TABS: { id: FilterTab; label: string }[] = [
   { id: 'all', label: 'Все' },
   { id: 'tracks', label: 'Треки' },
+  { id: 'youtube', label: 'В сети' },
   { id: 'albums', label: 'Альбомы' },
   { id: 'artists', label: 'Исполнители' },
   { id: 'playlists', label: 'Плейлисты' },
@@ -38,11 +48,66 @@ function SearchPage() {
 
   const historyEntries = useSearchHistory((s) => s.entries);
   const musicFolders = useSettingsStore((s) => s.musicFolders);
+  const downloadBackend = useSettingsStore((s) => s.downloadBackend ?? 'youtube');
+  const soundcloudRipsFormat = useSettingsStore((s) => s.soundcloudRipsFormat ?? 'mp3');
   const currentTrackPath = usePlayerStore((s) => s.currentTrackPath);
   const playTrack = usePlayerStore((s) => s.playTrack);
+  const activeDownload = useMusicDownload((s) => s.active);
+
+  const [externalResults, setExternalResults] = useState<MusicSearchResult[]>([]);
+  const [externalLoading, setExternalLoading] = useState(false);
+  const [externalError, setExternalError] = useState<string | null>(null);
+  const [externalAttempt, setExternalAttempt] = useState(0);
+  const searchSeq = useRef(0);
 
   const trimmed = query.trim();
   const searching = trimmed.length > 0 || quickFilter !== 'none';
+  const showExternal =
+    isTauri() && trimmed.length >= 2 && (filter === 'all' || filter === 'youtube' || filter === 'tracks');
+
+  useEffect(() => {
+    const seq = ++searchSeq.current;
+    if (!showExternal) {
+      setExternalLoading(false);
+      if (trimmed.length < 2) {
+        setExternalResults([]);
+        setExternalError(null);
+      }
+      return;
+    }
+
+    setExternalLoading(true);
+    setExternalError(null);
+    const delay = externalAttempt > 0 ? 0 : 350;
+    const timer = window.setTimeout(() => {
+      void runYtDlpSearch(trimmed)
+        .then((results) => {
+          if (searchSeq.current !== seq) return;
+          setExternalResults(results);
+          setExternalError(null);
+        })
+        .catch((error) => {
+          if (searchSeq.current !== seq) return;
+          setExternalResults([]);
+          setExternalError(
+            error instanceof Error ? error.message : 'Не удалось выполнить поиск в сети',
+          );
+        })
+        .finally(() => {
+          if (searchSeq.current === seq) {
+            setExternalLoading(false);
+          }
+        });
+    }, delay);
+
+    return () => window.clearTimeout(timer);
+  }, [trimmed, showExternal, externalAttempt]);
+
+  const externalIds = useMemo(
+    () => (showExternal ? externalResults.map((item) => item.id) : []),
+    [showExternal, externalResults],
+  );
+  const externalTracks = useExternalTracks(externalIds)?.data;
 
   const { tracks } = useTrackPages(
     { sort: quickFilter === 'recent' ? 'added' : 'name', text: trimmed },
@@ -78,11 +143,17 @@ function SearchPage() {
         value={query}
         onChange={(v) => {
           setQuery(v);
+          setExternalAttempt(0);
           if (!v.trim()) setQuickFilter('none');
         }}
-        placeholder="Поиск по локальной медиатеке..."
+        placeholder="Поиск по медиатеке и YouTube..."
         autoFocus
-        onSubmit={() => commitQuery(query)}
+        onSubmit={() => {
+          commitQuery(query);
+          if (trimmed.length >= 2) {
+            setExternalAttempt((n) => n + 1);
+          }
+        }}
       />
 
       {!searching ? (
@@ -305,10 +376,78 @@ function SearchPage() {
             </section>
           )}
 
+          {showExternal && (
+            <section className="flex flex-col gap-[6px]">
+              <div className="flex items-center justify-between gap-[8px]">
+                <span className="text-[13px] font-medium text-yap-muted">
+                  YouTube ·{' '}
+                  {downloadBackend === 'soundcloudrips'
+                    ? `SoundCloudRips (${soundcloudRipsFormat.toUpperCase()})`
+                    : 'Прямое аудио'}
+                </span>
+                {externalLoading && (
+                  <span
+                    aria-label="Поиск в сети"
+                    className="h-[14px] w-[14px] animate-spin rounded-full border-2 border-yap-border-strong border-t-yap-accent"
+                  />
+                )}
+              </div>
+
+              {externalError ? (
+                <div className="flex items-center justify-between gap-[10px] rounded-[12px] border border-yap-border bg-yap-surface p-[12px]">
+                  <p className="m-0 min-w-0 flex-1 text-[13px] text-yap-muted">{externalError}</p>
+                  <button
+                    type="button"
+                    onClick={() => setExternalAttempt((n) => n + 1)}
+                    className="flex h-[32px] flex-none items-center gap-[5px] rounded-[8px] bg-yap-surface-alt px-[10px] text-[12px] font-medium text-yap-text"
+                  >
+                    <IconRefresh size={14} />
+                    <span>Повтор</span>
+                  </button>
+                </div>
+              ) : externalResults.length > 0 ? (
+                <div className="flex flex-col gap-[6px]">
+                  {externalResults
+                    .slice(0, filter === 'all' ? 8 : externalResults.length)
+                    .map((item) => {
+                      const existing = externalTracks?.[item.id];
+                      const downloading =
+                        activeDownload?.videoId === item.id ? activeDownload.progress : undefined;
+                      return (
+                        <ExternalResultRow
+                          key={item.id}
+                          result={item}
+                          existing={existing}
+                          downloading={downloading}
+                          busy={activeDownload !== null}
+                          onSelect={() => {
+                            commitQuery(query);
+                            if (existing) {
+                              playTrack(existing, [existing]);
+                            } else {
+                              void downloadAndPlayMusic(item);
+                            }
+                          }}
+                          onCancel={() => void cancelMusicDownload()}
+                        />
+                      );
+                    })}
+                </div>
+              ) : !externalLoading ? (
+                filter === 'youtube' ? (
+                  <div className="rounded-[14px] border border-yap-border bg-yap-surface p-[20px] text-center">
+                    <p className="m-0 text-[13px] text-yap-muted">В сети ничего не найдено</p>
+                  </div>
+                ) : null
+              ) : null}
+            </section>
+          )}
+
           {filteredTracks.length === 0 &&
             albums.length === 0 &&
             artists.length === 0 &&
-            playlists.length === 0 && (
+            playlists.length === 0 &&
+            !showExternal && (
               <div className="rounded-[14px] border border-yap-border bg-yap-surface p-[24px] text-center">
                 <p className="m-0 text-[14px] text-yap-muted">Ничего не найдено</p>
               </div>

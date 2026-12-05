@@ -28,9 +28,24 @@ pub(crate) async fn preview_yt_dlp(
         biased;
         _ = &mut cancelled => return Err(YtDlpError::PreviewCancelled),
         result = async {
-            let url = source_video_url(&video_id)?;
-            let path = installed_yt_dlp(&app).await?;
-            download_preview(&path.path, &url).await
+            if !super::enabled::tool_enabled(&app, super::install::Tool::YtDlp) {
+                return Err(YtDlpError::Disabled);
+            }
+            #[cfg(target_os = "android")]
+            {
+                super::native::download_youtube_preview(&video_id, AUDIO_LIMIT).await
+            }
+            #[cfg(not(target_os = "android"))]
+            {
+                let url = source_video_url(&video_id)?;
+                match installed_yt_dlp(&app).await {
+                    Ok(path) => download_preview(&path.path, &url).await,
+                    Err(YtDlpError::Missing) => {
+                        super::native::download_youtube_preview(&video_id, AUDIO_LIMIT).await
+                    }
+                    Err(error) => Err(error),
+                }
+            }
         } => result,
     };
     let result = match prepared {

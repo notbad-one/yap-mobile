@@ -1,4 +1,10 @@
-import { type Settings, type ToolName, type TransitionSettings } from '@/types/Settings';
+import {
+  type DownloadBackend,
+  type Settings,
+  type SoundCloudRipsFormat,
+  type ToolName,
+  type TransitionSettings,
+} from '@/types/Settings';
 import { createTauriStore } from '@tauri-store/zustand';
 import { create } from 'zustand';
 import { isTauri } from '@/utils/isTauri';
@@ -10,6 +16,8 @@ type SettingsState = Settings & {
   disabledTools: ToolName[];
   setHydrated: (hydrated: boolean) => void;
   setTheme: (theme: Settings['theme']) => void;
+  setDownloadBackend: (backend: DownloadBackend) => void;
+  setSoundCloudRipsFormat: (format: SoundCloudRipsFormat) => void;
   setOnboardingCompleted: (completed: boolean) => void;
   setShowAudioInfo: (enabled: boolean) => void;
   setSeparateVideoLyrics: (enabled: boolean) => void;
@@ -91,6 +99,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   suspendHiddenVideo: true,
   setSuspendHiddenVideo: (suspendHiddenVideo) => set({ suspendHiddenVideo }),
   musicFolders: [],
+  downloadBackend: 'youtube',
+  setDownloadBackend: (downloadBackend) => set({ downloadBackend }),
+  soundcloudRipsFormat: 'mp3',
+  setSoundCloudRipsFormat: (soundcloudRipsFormat) => set({ soundcloudRipsFormat }),
   lyricaEnabled: false,
   lyricaInstalled: false,
   geniusConfigured: false,
@@ -160,7 +172,7 @@ export const geniusReady = (settings: SettingsState) => settings.geniusConfigure
 export const settingsStoreHandler = isTauri()
   ? createTauriStore('settings', useSettingsStore, {
       saveOnChange: true,
-      filterKeys: ['theme', 'showAudioInfo', 'separateVideoLyrics', 'suspendHiddenVideo', 'lyricaEnabled', 'musicFolders', 'volumeNormLevel', 'volumeNormEnabled', 'volumeGesture', 'volumeGestureEnabled', 'restartOnPrevious', 'pauseOnDisconnect', 'onboardingCompleted', 'resolverUrl', 'resolverMode', 'resolverSources', 'metadataSource', 'showExternalAlbumTracks', 'lyricsSource', 'transitions'],
+      filterKeys: ['theme', 'downloadBackend', 'soundcloudRipsFormat', 'showAudioInfo', 'separateVideoLyrics', 'suspendHiddenVideo', 'lyricaEnabled', 'musicFolders', 'volumeNormLevel', 'volumeNormEnabled', 'volumeGesture', 'volumeGestureEnabled', 'restartOnPrevious', 'pauseOnDisconnect', 'onboardingCompleted', 'resolverUrl', 'resolverMode', 'resolverSources', 'metadataSource', 'showExternalAlbumTracks', 'lyricsSource', 'transitions'],
       filterKeysStrategy: 'pick',
     })
   : { start: async () => undefined };

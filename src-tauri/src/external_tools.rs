@@ -15,6 +15,7 @@ pub(crate) mod ffmpeg;
 pub(crate) mod install;
 pub(crate) mod lyrica_server;
 pub(crate) mod music_metadata;
+pub(crate) mod native;
 pub(crate) mod ommr;
 pub(crate) mod sync_server;
 pub(crate) mod preview;

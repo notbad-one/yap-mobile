@@ -16,7 +16,14 @@ import { TrashModal } from '@/components/TrashModal';
 import { invalidateCatalog } from '@/hooks/useLibrary';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useUpdaterStore } from '@/stores/updaterStore';
-import type { MetadataSource, ThemeMode, TransitionPreset, VolumeNormalizationLevel } from '@/types/Settings';
+import type {
+  DownloadBackend,
+  MetadataSource,
+  SoundCloudRipsFormat,
+  ThemeMode,
+  TransitionPreset,
+  VolumeNormalizationLevel,
+} from '@/types/Settings';
 import { geniusDisconnect, geniusError, geniusIsConfigured, geniusSaveToken } from '@/utils/genius';
 import { isTauri } from '@/utils/isTauri';
 import { parseMusic } from '@/utils/parseMusic';
@@ -61,9 +68,29 @@ const METADATA_SOURCES: { value: MetadataSource; label: string }[] = [
   { value: 'off', label: 'Выключено' },
 ];
 
+const DOWNLOAD_BACKENDS: { value: DownloadBackend; label: string }[] = [
+  { value: 'youtube', label: 'YouTube' },
+  { value: 'soundcloudrips', label: 'SoundCloudRips API' },
+];
+
+const SOUNDCLOUDRIPS_FORMATS: { value: SoundCloudRipsFormat; label: string }[] = [
+  { value: 'mp3', label: 'MP3' },
+  { value: 'm4a', label: 'M4A (AAC)' },
+  { value: 'flac', label: 'FLAC (Lossless)' },
+  { value: 'wav', label: 'WAV (Lossless)' },
+  { value: 'opus', label: 'Opus' },
+  { value: 'ogg', label: 'OGG (Vorbis)' },
+  { value: 'aac', label: 'AAC' },
+  { value: 'webm', label: 'WebM' },
+];
+
 function SettingsPage() {
   const theme = useSettingsStore((s) => s.theme);
   const setTheme = useSettingsStore((s) => s.setTheme);
+  const downloadBackend = useSettingsStore((s) => s.downloadBackend ?? 'youtube');
+  const setDownloadBackend = useSettingsStore((s) => s.setDownloadBackend);
+  const soundcloudRipsFormat = useSettingsStore((s) => s.soundcloudRipsFormat ?? 'mp3');
+  const setSoundCloudRipsFormat = useSettingsStore((s) => s.setSoundCloudRipsFormat);
   const musicFolders = useSettingsStore((s) => s.musicFolders);
   const addMusicFolder = useSettingsStore((s) => s.addMusicFolder);
   const removeMusicFolder = useSettingsStore((s) => s.removeMusicFolder);
@@ -494,6 +521,42 @@ function SettingsPage() {
             ariaLabel="Пауза без наушников"
           />
         </div>
+      </section>
+
+      <section className="flex flex-col gap-[12px] rounded-[16px] border border-yap-border bg-yap-surface p-[16px]">
+        <h2 className="m-0 text-[16px] font-medium text-yap-text">Скачивание</h2>
+
+        <div className="flex items-center justify-between gap-[10px]">
+          <span className="text-[13px] text-yap-muted">Источник скачивания</span>
+          <select
+            value={downloadBackend}
+            onChange={(e) => setDownloadBackend((e.target as HTMLSelectElement).value as DownloadBackend)}
+            className="h-[36px] rounded-[10px] border border-yap-border-strong bg-yap-window px-[10px] text-[13px] text-yap-text outline-none"
+          >
+            {DOWNLOAD_BACKENDS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {downloadBackend === 'soundcloudrips' && (
+          <div className="flex items-center justify-between gap-[10px]">
+            <span className="text-[13px] text-yap-muted">Формат скачивания</span>
+            <select
+              value={soundcloudRipsFormat}
+              onChange={(e) => setSoundCloudRipsFormat((e.target as HTMLSelectElement).value as SoundCloudRipsFormat)}
+              className="h-[36px] rounded-[10px] border border-yap-border-strong bg-yap-window px-[10px] text-[13px] text-yap-text outline-none"
+            >
+              {SOUNDCLOUDRIPS_FORMATS.map((fmt) => (
+                <option key={fmt.value} value={fmt.value}>
+                  {fmt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </section>
 
       <section className="flex flex-col gap-[12px] rounded-[16px] border border-yap-border bg-yap-surface p-[16px]">
