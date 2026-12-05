@@ -7,12 +7,18 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import java.io.File
+import java.util.concurrent.Executors
 
 class MediaPlaybackService : Service() {
   private lateinit var mediaSession: MediaSession
@@ -22,6 +28,12 @@ class MediaPlaybackService : Service() {
   private var isPlaying: Boolean = false
   private var positionMs: Long = 0L
   private var durationMs: Long = 0L
+  private var currentCoverPath: String = ""
+  private var cachedCoverPath: String = ""
+  private var cachedCoverBitmap: Bitmap? = null
+
+  private val mainHandler = Handler(Looper.getMainLooper())
+  private val coverExecutor = Executors.newSingleThreadExecutor()
 
   companion object {
     const val CHANNEL_ID = "yap_media_playback"
@@ -38,6 +50,7 @@ class MediaPlaybackService : Service() {
     const val EXTRA_PLAYING = "playing"
     const val EXTRA_POSITION = "position"
     const val EXTRA_DURATION = "duration"
+    const val EXTRA_COVER_PATH = "coverPath"
   }
 
   override fun onCreate() {
@@ -92,20 +105,53 @@ class MediaPlaybackService : Service() {
         isPlaying = intent.getBooleanExtra(EXTRA_PLAYING, false)
         positionMs = intent.getLongExtra(EXTRA_POSITION, 0L)
         durationMs = intent.getLongExtra(EXTRA_DURATION, 0L)
+        val nextCoverPath = intent.getStringExtra(EXTRA_COVER_PATH) ?: ""
+        if (nextCoverPath != currentCoverPath) {
+          currentCoverPath = nextCoverPath
+          if (nextCoverPath.isEmpty()) {
+            cachedCoverPath = ""
+            cachedCoverBitmap = null
+          } else {
+            loadCoverAsync(nextCoverPath)
+          }
+        }
         updateMediaSessionAndNotification()
       }
     }
     return START_STICKY
   }
 
+  private fun loadCoverAsync(coverPath: String) {
+    coverExecutor.execute {
+      val bitmap = try {
+        val file = File(coverPath)
+        if (file.isFile) BitmapFactory.decodeFile(file.absolutePath) else null
+      } catch (_: Exception) {
+        null
+      }
+      mainHandler.post {
+        if (currentCoverPath == coverPath) {
+          cachedCoverPath = coverPath
+          cachedCoverBitmap = bitmap
+          updateMediaSessionAndNotification()
+        }
+      }
+    }
+  }
+
   private fun updateMediaSessionAndNotification() {
-    val metadata = MediaMetadata.Builder()
+    val activeCover = if (cachedCoverPath == currentCoverPath) cachedCoverBitmap else null
+    val metadataBuilder = MediaMetadata.Builder()
       .putString(MediaMetadata.METADATA_KEY_TITLE, currentTitle)
       .putString(MediaMetadata.METADATA_KEY_ARTIST, currentArtist)
       .putString(MediaMetadata.METADATA_KEY_ALBUM, currentAlbum)
       .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs)
-      .build()
-    mediaSession.setMetadata(metadata)
+    if (activeCover != null) {
+      metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, activeCover)
+      metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, activeCover)
+      metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, activeCover)
+    }
+    mediaSession.setMetadata(metadataBuilder.build())
 
     val actions = PlaybackState.ACTION_PLAY or
       PlaybackState.ACTION_PAUSE or
@@ -124,7 +170,7 @@ class MediaPlaybackService : Service() {
       .build()
     mediaSession.setPlaybackState(state)
 
-    val notification = buildNotification()
+    val notification = buildNotification(activeCover)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       startForeground(
         NOTIFICATION_ID,
@@ -136,7 +182,7 @@ class MediaPlaybackService : Service() {
     }
   }
 
-  private fun buildNotification(): Notification {
+  private fun buildNotification(coverBitmap: Bitmap?): Notification {
     val openIntent = Intent(this, MainActivity::class.java).apply {
       flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
@@ -176,8 +222,8 @@ class MediaPlaybackService : Service() {
       .setMediaSession(mediaSession.sessionToken)
       .setShowActionsInCompactView(0, 1, 2)
 
-    return Notification.Builder(this, CHANNEL_ID)
-      .setSmallIcon(R.mipmap.ic_launcher)
+    val builder = Notification.Builder(this, CHANNEL_ID)
+      .setSmallIcon(R.drawable.ic_yap_note)
       .setContentTitle(currentTitle)
       .setContentText(currentArtist.ifEmpty { currentAlbum })
       .setContentIntent(contentPi)
@@ -187,7 +233,15 @@ class MediaPlaybackService : Service() {
       .addAction(playPauseAction)
       .addAction(nextAction)
       .setStyle(mediaStyle)
-      .build()
+
+    if (coverBitmap != null) {
+      builder.setLargeIcon(coverBitmap)
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      builder.setColorized(true)
+    }
+
+    return builder.build()
   }
 
   private fun servicePendingIntent(action: String, requestCode: Int): PendingIntent {
@@ -218,6 +272,7 @@ class MediaPlaybackService : Service() {
   }
 
   override fun onDestroy() {
+    coverExecutor.shutdownNow()
     mediaSession.isActive = false
     mediaSession.release()
     super.onDestroy()

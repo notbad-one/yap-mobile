@@ -54,6 +54,69 @@ async fn append_app_log(app: tauri::AppHandle, line: String) -> Result<(), Strin
     file.flush().await.map_err(|error| error.to_string())
 }
 
+fn resolve_cached_cover(
+    app: &tauri::AppHandle,
+    roots: &Arc<Mutex<Vec<PathBuf>>>,
+    path: String,
+    target_size: Option<u32>,
+) -> Option<(Option<PathBuf>, Vec<u8>)> {
+    let cache = app.path().app_cache_dir().ok()?.join("covers");
+    let path = audio::library_track_path(&path, roots).ok()?;
+    let path_str = path.to_str()?;
+
+    if let Some(limit) = target_size {
+        let thumb_file = cover::thumbnail_cache_file(&cache, path_str, limit);
+        if let Some(cached) = cover::read_cached_thumbnail(&thumb_file, &path) {
+            return Some((Some(thumb_file), cached));
+        }
+    }
+
+    let library = app.state::<library::Library>();
+    let mut raw_cover: Option<Vec<u8>> = None;
+    let mut candidates = library.album_cover_paths(path_str).ok()?;
+    if let Some(first) = candidates.first() {
+        if let Ok(track) = audio::library_track_path(first, roots) {
+            raw_cover = cover::folder_cover(&track);
+        }
+    } else {
+        candidates.push(path_str.to_owned());
+    }
+    if raw_cover.is_none() {
+        for candidate in candidates {
+            let Ok(candidate) = audio::library_track_path(&candidate, roots) else {
+                continue;
+            };
+            if let Some(bytes) = cover::load_cover(&candidate, &cache).map(|(bytes, _)| bytes) {
+                raw_cover = Some(bytes);
+                break;
+            }
+            if let Some(bytes) = library.resolver_cover(&candidate) {
+                raw_cover = Some(bytes);
+                break;
+            }
+            if let Some(bytes) = library
+                .external_cover(&candidate)
+                .filter(|bytes| !bytes.is_empty())
+            {
+                raw_cover = Some(bytes);
+                break;
+            }
+        }
+    }
+    if raw_cover.is_none() {
+        raw_cover = library.release_cover(&path);
+    }
+
+    let bytes = raw_cover?;
+    if let Some(limit) = target_size {
+        let final_bytes = cover::downscale_cover(&bytes, limit).unwrap_or(bytes);
+        let thumb_file = cover::thumbnail_cache_file(&cache, path_str, limit);
+        cover::write_cached_thumbnail(&thumb_file, &final_bytes);
+        return Some((Some(thumb_file), final_bytes));
+    }
+    Some((None, bytes))
+}
+
 #[tauri::command]
 async fn get_cover(
     app: tauri::AppHandle,
@@ -61,72 +124,33 @@ async fn get_cover(
     path: String,
     max_size: Option<u32>,
 ) -> Result<Response, String> {
-    let cache = app
-        .path()
-        .app_cache_dir()
-        .map_err(|error| error.to_string())?
-        .join("covers");
     let target_size = max_size.map(|size| size.clamp(64, 1024));
     let roots = Arc::clone(&folders.canonical);
     let bytes = tauri::async_runtime::spawn_blocking(move || {
-        let path = audio::library_track_path(&path, &roots).ok()?;
-        let path_str = path.to_str()?;
-
-        if let Some(limit) = target_size {
-            let thumb_file = cover::thumbnail_cache_file(&cache, path_str, limit);
-            if let Some(cached) = cover::read_cached_thumbnail(&thumb_file, &path) {
-                return Some(cached);
-            }
-        }
-
-        let library = app.state::<library::Library>();
-        let mut raw_cover: Option<Vec<u8>> = None;
-        let mut candidates = library.album_cover_paths(path_str).ok()?;
-        if let Some(first) = candidates.first() {
-            if let Ok(track) = audio::library_track_path(first, &roots) {
-                raw_cover = cover::folder_cover(&track);
-            }
-        } else {
-            candidates.push(path_str.to_owned());
-        }
-        if raw_cover.is_none() {
-            for candidate in candidates {
-                let Ok(candidate) = audio::library_track_path(&candidate, &roots) else {
-                    continue;
-                };
-                if let Some(bytes) = cover::load_cover(&candidate, &cache).map(|(bytes, _)| bytes) {
-                    raw_cover = Some(bytes);
-                    break;
-                }
-                if let Some(bytes) = library.resolver_cover(&candidate) {
-                    raw_cover = Some(bytes);
-                    break;
-                }
-                if let Some(bytes) = library
-                    .external_cover(&candidate)
-                    .filter(|bytes| !bytes.is_empty())
-                {
-                    raw_cover = Some(bytes);
-                    break;
-                }
-            }
-        }
-        if raw_cover.is_none() {
-            raw_cover = library.release_cover(&path);
-        }
-
-        let bytes = raw_cover?;
-        if let Some(limit) = target_size {
-            let final_bytes = cover::downscale_cover(&bytes, limit).unwrap_or(bytes);
-            let thumb_file = cover::thumbnail_cache_file(&cache, path_str, limit);
-            cover::write_cached_thumbnail(&thumb_file, &final_bytes);
-            return Some(final_bytes);
-        }
-        Some(bytes)
+        resolve_cached_cover(&app, &roots, path, target_size).map(|(_, bytes)| bytes)
     })
     .await
     .map_err(|error| error.to_string())?;
     Ok(Response::new(bytes.unwrap_or_default()))
+}
+
+#[tauri::command]
+async fn get_cover_file(
+    app: tauri::AppHandle,
+    folders: State<'_, MusicFolders>,
+    path: String,
+    max_size: Option<u32>,
+) -> Result<Option<String>, String> {
+    let target_size = Some(max_size.unwrap_or(512).clamp(64, 1024));
+    let roots = Arc::clone(&folders.canonical);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let (thumb, _) = resolve_cached_cover(&app, &roots, path, target_size)?;
+        let file = thumb?;
+        file.is_file().then(|| file.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+    Ok(result)
 }
 
 #[tauri::command]
@@ -477,6 +501,7 @@ pub fn run() {
             external_tools::downloads::cancel_yt_dlp_download,
             get_audio_environment,
             get_cover,
+            get_cover_file,
             local_track_video,
             start_track_clip,
             get_lyrics,

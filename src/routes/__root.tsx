@@ -8,6 +8,7 @@ import { TabBar } from '@/components/TabBar';
 import { TrackContextSheet } from '@/components/TrackContextSheet';
 import { TrackEditModal } from '@/components/TrackEditModal';
 import { UpdatePrompt } from '@/components/UpdatePrompt';
+import { usePlayerStore } from '@/stores/playerStore';
 import { recordNonPlayerRoute } from '@/utils/playerNavigation';
 
 const CHROME_HIDDEN_PREFIXES = ['/setup', '/player', '/lyrics', '/queue', '/file-info'];
@@ -29,6 +30,7 @@ function RootLayout() {
   const hideChrome = CHROME_HIDDEN_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
+  const hasMiniPlayer = usePlayerStore((s) => Boolean(s.currentTrackPath || s.currentTrack));
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -122,7 +124,15 @@ function RootLayout() {
 
   return (
     <>
-      <div className={hideChrome ? 'mobile-shell mobile-shell--player' : 'mobile-shell'}>
+      <div
+        className={
+          hideChrome
+            ? 'mobile-shell mobile-shell--player'
+            : hasMiniPlayer
+              ? 'mobile-shell mobile-shell--with-mini'
+              : 'mobile-shell'
+        }
+      >
         <div ref={scrollRef} onScroll={handleScroll} className="mobile-scroll">
           <div
             ref={contentRef}

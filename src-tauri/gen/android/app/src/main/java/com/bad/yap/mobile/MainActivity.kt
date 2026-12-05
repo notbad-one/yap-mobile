@@ -281,7 +281,8 @@ class MainActivity : TauriActivity() {
       album: String,
       playing: Boolean,
       positionMs: Long,
-      durationMs: Long
+      durationMs: Long,
+      coverPath: String? = ""
     ) {
       val intent = Intent(activity, MediaPlaybackService::class.java).apply {
         action = MediaPlaybackService.ACTION_UPDATE
@@ -291,6 +292,7 @@ class MainActivity : TauriActivity() {
         putExtra(MediaPlaybackService.EXTRA_PLAYING, playing)
         putExtra(MediaPlaybackService.EXTRA_POSITION, positionMs)
         putExtra(MediaPlaybackService.EXTRA_DURATION, durationMs)
+        putExtra(MediaPlaybackService.EXTRA_COVER_PATH, coverPath ?: "")
       }
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         activity.startForegroundService(intent)

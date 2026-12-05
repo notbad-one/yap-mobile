@@ -123,6 +123,8 @@ let lastSnapshot: AudioSnapshot | undefined;
 let lastSavedAt = 0;
 let lastMediaSyncAt = 0;
 let lastMediaKey = '';
+const androidCoverPathCache = new Map<string, string>();
+const androidCoverInFlight = new Set<string>();
 
 type AndroidMediaBridge = {
   updateState: (
@@ -132,7 +134,28 @@ type AndroidMediaBridge = {
     playing: boolean,
     positionMs: number,
     durationMs: number,
+    coverPath?: string,
   ) => void;
+};
+
+const ensureAndroidCoverPath = (trackPath: string) => {
+  if (!isTauri() || !trackPath || androidCoverPathCache.has(trackPath) || androidCoverInFlight.has(trackPath)) {
+    return;
+  }
+  androidCoverInFlight.add(trackPath);
+  void invoke<string | null>('get_cover_file', { path: trackPath, maxSize: 512 })
+    .then((filePath) => {
+      androidCoverPathCache.set(trackPath, filePath ?? '');
+      if (usePlayerStore.getState().currentTrackPath === trackPath) {
+        syncAndroidMediaNotification(true);
+      }
+    })
+    .catch(() => {
+      androidCoverPathCache.set(trackPath, '');
+    })
+    .finally(() => {
+      androidCoverInFlight.delete(trackPath);
+    });
 };
 
 const syncAndroidMediaNotification = (force = false) => {
@@ -140,18 +163,21 @@ const syncAndroidMediaNotification = (force = false) => {
   if (!bridge) return;
   const state = usePlayerStore.getState();
   if (!state.currentTrackPath && !state.currentTrack) return;
+  const trackPath = state.currentTrackPath ?? state.currentTrack?.path ?? '';
+  if (trackPath) ensureAndroidCoverPath(trackPath);
+  const coverPath = trackPath ? (androidCoverPathCache.get(trackPath) ?? '') : '';
   const title = state.currentTrack?.name ?? state.currentTrackPath?.split(/[\\/]/).pop() ?? 'YAP';
   const artist = state.currentTrack?.artists?.join(', ') ?? '';
   const album = state.currentTrack?.album ?? '';
   const durationMs = Math.max(0, Math.round((state.duration || state.currentTrack?.duration || 0) * 1000));
   const positionMs = Math.max(0, Math.round((state.currentTime || 0) * 1000));
-  const key = `${title}|${artist}|${state.playing}|${durationMs}`;
+  const key = `${title}|${artist}|${state.playing}|${durationMs}|${coverPath}`;
   const now = Date.now();
   if (!force && key === lastMediaKey && now - lastMediaSyncAt < 1000) return;
   lastMediaKey = key;
   lastMediaSyncAt = now;
   try {
-    bridge.updateState(title, artist, album, state.playing, positionMs, durationMs);
+    bridge.updateState(title, artist, album, state.playing, positionMs, durationMs, coverPath);
   } catch {
     // ignore bridge errors
   }
