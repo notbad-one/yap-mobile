@@ -6632,7 +6632,7 @@ dependencies = [
 
 [[package]]
 name = "yap-mobile"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "base64 0.22.1",
  "dom_query 0.27.0",

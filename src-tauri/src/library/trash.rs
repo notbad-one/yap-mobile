@@ -94,14 +94,50 @@ pub(super) fn has_interrupted_move(db: &Connection, path: &Path) -> LibraryResul
     let mut rows = statement.query([path.to_str()])?;
     while let Some(row) = rows.next()? {
         let directory: String = row.get(0)?;
-        if matches!(
-            payload(path, Path::new(&directory)).and_then(|stored| stored.try_exists()),
-            Ok(false)
-        ) {
+        if directory.is_empty()
+            || matches!(
+                payload(path, Path::new(&directory)).and_then(|stored| stored.try_exists()),
+                Ok(false)
+            )
+        {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+fn is_scoped_write_denied(_error: &io::Error) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        matches!(
+            _error.kind(),
+            io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem
+        )
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        false
+    }
+}
+
+fn insert_catalog_trash_record(
+    db: &mut Connection,
+    track_id: i64,
+    location: &str,
+    roots: &[String],
+) -> LibraryResult<i64> {
+    let tx = db.transaction()?;
+    let entry_id: i64 = tx.query_row(
+        "INSERT INTO track_trash (track_id, removed_at, directory, roots, stamp, size, metadata)
+         SELECT id, unixepoch(), ?2, ?3, stamp, size, metadata FROM track WHERE id=?1 RETURNING id",
+        params![track_id, location, serde_json::to_string(roots)?],
+        |row| row.get(0),
+    )?;
+    tx.execute("DELETE FROM source WHERE track_id=?1", [track_id])?;
+    versions::rebuild(&tx)?;
+    tx.execute("UPDATE catalog_state SET revision=revision+1", [])?;
+    tx.commit()?;
+    Ok(entry_id)
 }
 
 fn restore_catalog(
@@ -134,28 +170,34 @@ fn stage_track(db: &mut Connection, path: &Path) -> LibraryResult<()> {
         let rows = statement.query_map([id], |row| row.get::<_, String>(0))?;
         rows.collect::<rusqlite::Result<Vec<_>>>()?
     };
-    let directory = tempfile::Builder::new()
+    let staged_dir = match tempfile::Builder::new()
         .prefix(DIRECTORY_PREFIX)
-        .tempdir_in(parent)?;
+        .tempdir_in(parent)
+    {
+        Ok(directory) => Some(directory),
+        Err(error) if is_scoped_write_denied(&error) => None,
+        Err(error) => return Err(error.into()),
+    };
+    let Some(directory) = staged_dir else {
+        insert_catalog_trash_record(db, id, "", &roots)?;
+        return Ok(());
+    };
     let stored = payload(path, directory.path())?;
     let location = directory
         .path()
         .to_str()
         .ok_or("Некорректное имя папки корзины.")?;
-    let tx = db.transaction()?;
     // Commit the location before moving the file so an interruption leaves a recoverable record.
-    let entry_id: i64 = tx.query_row(
-        "INSERT INTO track_trash (track_id, removed_at, directory, roots, stamp, size, metadata)
-         SELECT id, unixepoch(), ?2, ?3, stamp, size, metadata FROM track WHERE id=?1 RETURNING id",
-        params![id, location, serde_json::to_string(&roots)?],
-        |row| row.get(0),
-    )?;
-    tx.execute("DELETE FROM source WHERE track_id=?1", [id])?;
-    versions::rebuild(&tx)?;
-    tx.execute("UPDATE catalog_state SET revision=revision+1", [])?;
-    tx.commit()?;
+    let entry_id = insert_catalog_trash_record(db, id, location, &roots)?;
     let directory = directory.keep();
     if let Err(error) = fs::rename(path, stored) {
+        if is_scoped_write_denied(&error) {
+            let tx = db.transaction()?;
+            tx.execute("UPDATE track_trash SET directory='' WHERE id=?1", [entry_id])?;
+            tx.commit()?;
+            let _ = fs::remove_dir(directory);
+            return Ok(());
+        }
         let tx = db.transaction()?;
         restore_catalog(&tx, entry_id, id, &roots)?;
         tx.commit()?;
@@ -225,10 +267,18 @@ fn purge(db: &Connection, id: Option<i64>, expiry: Option<i64>) -> LibraryResult
     };
     let mut failed = 0;
     for (id, path, directory, active) in rows {
-        let directory = Path::new(&directory);
-        let path = Path::new(&path);
+        let path_ref = Path::new(&path);
         let result = (|| -> io::Result<bool> {
-            let stored = payload(path, directory)?;
+            if directory.is_empty() {
+                match fs::remove_file(path_ref) {
+                    Ok(()) => return Ok(true),
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(true),
+                    Err(error) if is_scoped_write_denied(&error) => return Ok(false),
+                    Err(error) => return Err(error),
+                }
+            }
+            let dir_path = Path::new(&directory);
+            let stored = payload(path_ref, dir_path)?;
             match fs::symlink_metadata(&stored) {
                 Ok(info) if info.is_file() => fs::remove_file(&stored)?,
                 Ok(_) => return Err(io::Error::other("Файл корзины был заменён.")),
@@ -236,14 +286,14 @@ fn purge(db: &Connection, id: Option<i64>, expiry: Option<i64>) -> LibraryResult
                 Err(error)
                     if error.kind() == io::ErrorKind::NotFound
                         && !active
-                        && path.try_exists()? =>
+                        && path_ref.try_exists()? =>
                 {
                     return Ok(false)
                 }
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error),
             }
-            let _ = fs::remove_dir(directory);
+            let _ = fs::remove_dir(dir_path);
             Ok(true)
         })();
         match result {
@@ -365,7 +415,15 @@ pub(crate) async fn library_trash_cover(
         ).optional()?;
         let Some((path, directory)) = paths else { return Ok(Vec::new()) };
         let path = Path::new(&path);
-        if let Ok(stored) = payload(path, Path::new(&directory)) {
+        if directory.is_empty() {
+            if fs::symlink_metadata(path).is_ok_and(|info| info.is_file()) {
+                if let Some(bytes) = cover::folder_cover(path)
+                    .or_else(|| cover::extract_cover(path).map(|(bytes, _)| bytes))
+                {
+                    return Ok(bytes);
+                }
+            }
+        } else if let Ok(stored) = payload(path, Path::new(&directory)) {
             if fs::symlink_metadata(&stored).is_ok_and(|info| info.is_file()) {
                 if let Some(bytes) = cover::folder_cover(path)
                     .or_else(|| cover::extract_cover(&stored).map(|(bytes, _)| bytes))
@@ -431,8 +489,6 @@ fn restore_entry(db: &mut Connection, id: i64, configured: &[String]) -> Library
         [id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
     ).optional()?.ok_or("Трека больше нет в корзине.")?;
     let path = Path::new(&path);
-    let directory = Path::new(&directory);
-    let stored = payload(path, directory)?;
     let mut roots: Vec<String> = serde_json::from_str(&roots)?;
     roots.retain(|root| configured.contains(root));
     if roots.is_empty() {
@@ -450,6 +506,16 @@ fn restore_entry(db: &mut Connection, id: i64, configured: &[String]) -> Library
         path.to_str().ok_or("Некорректное имя файла.")?,
         &serde_json::from_str(&metadata)?,
     )?;
+    if directory.is_empty() {
+        if active || !fs::symlink_metadata(path).is_ok_and(|info| info.is_file()) {
+            return Err("Файл трека недоступен.".into());
+        }
+        restore_catalog(&tx, id, track_id, &roots)?;
+        tx.commit()?;
+        return Ok(());
+    }
+    let directory = Path::new(&directory);
+    let stored = payload(path, directory)?;
     let moved = stored.try_exists()?;
     if moved {
         restore_file(&stored, path)?;
@@ -667,5 +733,39 @@ mod tests {
         remove_expired(&db).unwrap();
         restore_entry(&mut db, replacement_id, &roots).unwrap();
         assert_eq!(fs::read(&original).unwrap(), b"replacement audio");
+    }
+
+    #[test]
+    fn catalog_only_trash_keeps_scan_exclusion_and_restores_without_disk_move() {
+        let temp = tempfile::tempdir().unwrap();
+        let root_path = temp.path().canonicalize().unwrap();
+        let file = root_path.join("scoped.flac");
+        fs::write(&file, b"scoped audio").unwrap();
+        let roots = vec![root_path.to_string_lossy().into_owned()];
+        let library = Library::new(temp.path().join("library.sqlite3")).unwrap();
+        let mut db = connect(library.database_path()).unwrap();
+        let metadata = serde_json::to_string(&crate::library::Tags {
+            name: "Scoped".into(),
+            ..crate::library::Tags::default()
+        })
+        .unwrap();
+        db.execute(
+            "INSERT INTO track (id,path,stamp,size,metadata) VALUES (1,?1,'',12,?2)",
+            params![file.to_str().unwrap(), metadata],
+        )
+        .unwrap();
+        db.execute("INSERT INTO source VALUES (?1,1)", [&roots[0]])
+            .unwrap();
+
+        let entry_id = insert_catalog_trash_record(&mut db, 1, "", &roots).unwrap();
+        assert!(has_interrupted_move(&db, &file).unwrap());
+        assert!(file.exists());
+
+        restore_entry(&mut db, entry_id, &roots).unwrap();
+        assert!(!has_interrupted_move(&db, &file).unwrap());
+        let restored: bool = db
+            .query_row("SELECT EXISTS(SELECT 1 FROM source WHERE track_id=1)", [], |r| r.get(0))
+            .unwrap();
+        assert!(restored);
     }
 }

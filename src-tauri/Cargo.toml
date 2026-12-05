@@ -1,6 +1,6 @@
 [package]
 name = "yap-mobile"
-version = "0.0.9"
+version = "0.0.10"
 description = "YAP Mobile — Yet Another Player"
 authors = ["BADtochka"]
 license = "MIT"

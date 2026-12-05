@@ -1,6 +1,8 @@
 package com.bad.yap.mobile
 
 import android.Manifest
+import android.app.Activity
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,6 +11,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -18,13 +21,18 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
+import org.json.JSONArray
 import java.io.File
 import java.lang.ref.WeakReference
 
 class MainActivity : TauriActivity() {
+  private var pendingApkPath: String? = null
+  private var pendingDeleteRequestId: String? = null
+
   companion object {
     private const val PREFS_NAME = "yap_theme"
     private const val KEY_THEME_MODE = "theme_mode"
+    private const val REQ_DELETE_MEDIA = 2041
 
     @Volatile
     private var webViewRef: WeakReference<WebView>? = null
@@ -72,7 +80,77 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  private var pendingApkPath: String? = null
+  private fun resolveMediaStoreUris(paths: List<String>): List<Uri> {
+    val uris = mutableListOf<Uri>()
+    val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+    val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.MediaColumns.DATA)
+    for (path in paths) {
+      val cursor = contentResolver.query(
+        collection,
+        projection,
+        "${MediaStore.MediaColumns.DATA} = ?",
+        arrayOf(path),
+        null
+      )
+      cursor?.use {
+        if (it.moveToFirst()) {
+          val id = it.getLong(0)
+          uris.add(ContentUris.withAppendedId(collection, id))
+        }
+      }
+    }
+    return uris
+  }
+
+  private fun notifyDeleteResult(requestId: String, ok: Boolean) {
+    val safeId = org.json.JSONObject.quote(requestId)
+    val wv = webViewRef?.get() ?: return
+    wv.post {
+      wv.evaluateJavascript(
+        "window.__YAP_MEDIA_DELETE_RESULT__ && window.__YAP_MEDIA_DELETE_RESULT__($safeId, $ok);",
+        null
+      )
+    }
+  }
+
+  private fun requestDeleteMediaFiles(pathsJson: String, requestId: String): String {
+    return try {
+      val arr = JSONArray(pathsJson)
+      val paths = buildList {
+        for (i in 0 until arr.length()) {
+          val p = arr.optString(i)
+          if (p.isNotEmpty()) add(p)
+        }
+      }
+      if (paths.isEmpty()) return "not_found"
+      val uris = resolveMediaStoreUris(paths)
+      if (uris.isEmpty()) return "not_found"
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        pendingDeleteRequestId = requestId
+        val intentSender = MediaStore.createDeleteRequest(contentResolver, uris).intentSender
+        startIntentSenderForResult(intentSender, REQ_DELETE_MEDIA, null, 0, 0, 0)
+        "pending"
+      } else {
+        var deletedAny = false
+        for (uri in uris) {
+          if (contentResolver.delete(uri, null, null) > 0) deletedAny = true
+        }
+        if (deletedAny) "deleted" else "failed"
+      }
+    } catch (_: Exception) {
+      "failed"
+    }
+  }
+
+  @Deprecated("Deprecated in Java")
+  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    super.onActivityResult(requestCode, resultCode, data)
+    if (requestCode == REQ_DELETE_MEDIA) {
+      val reqId = pendingDeleteRequestId ?: return
+      pendingDeleteRequestId = null
+      notifyDeleteResult(reqId, resultCode == Activity.RESULT_OK)
+    }
+  }
 
   private fun launchApkInstaller(apkPath: String): String {
     return try {
@@ -187,6 +265,11 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun installApk(apkPath: String): String {
       return activity.launchApkInstaller(apkPath)
+    }
+
+    @JavascriptInterface
+    fun deleteMediaFiles(pathsJson: String, requestId: String): String {
+      return activity.requestDeleteMediaFiles(pathsJson, requestId)
     }
   }
 

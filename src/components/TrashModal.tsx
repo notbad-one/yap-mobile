@@ -25,6 +25,47 @@ type TrashModalProps = {
 
 const RETENTION_OPTIONS = [7, 14, 30, 90];
 
+const requestAndroidMediaDelete = (paths: string[]): Promise<boolean> => {
+  const bridge = (
+    window as Window & {
+      YapAndroidSystem?: { deleteMediaFiles?: (pathsJson: string, requestId: string) => string };
+      __YAP_MEDIA_DELETE_RESULT__?: (id: string, ok: boolean) => void;
+    }
+  ).YapAndroidSystem;
+  if (!bridge?.deleteMediaFiles || paths.length === 0) return Promise.resolve(false);
+
+  const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return new Promise((resolve) => {
+    const win = window as Window & {
+      __YAP_MEDIA_DELETE_RESULT__?: (id: string, ok: boolean) => void;
+    };
+    const prev = win.__YAP_MEDIA_DELETE_RESULT__;
+    const timeoutId = window.setTimeout(() => {
+      win.__YAP_MEDIA_DELETE_RESULT__ = prev;
+      resolve(false);
+    }, 60_000);
+    win.__YAP_MEDIA_DELETE_RESULT__ = (id, ok) => {
+      if (id !== requestId) {
+        prev?.(id, ok);
+        return;
+      }
+      window.clearTimeout(timeoutId);
+      win.__YAP_MEDIA_DELETE_RESULT__ = prev;
+      resolve(ok);
+    };
+    const status = bridge.deleteMediaFiles!(JSON.stringify(paths), requestId);
+    if (status === 'deleted') {
+      window.clearTimeout(timeoutId);
+      win.__YAP_MEDIA_DELETE_RESULT__ = prev;
+      resolve(true);
+    } else if (status !== 'pending') {
+      window.clearTimeout(timeoutId);
+      win.__YAP_MEDIA_DELETE_RESULT__ = prev;
+      resolve(false);
+    }
+  });
+};
+
 export function TrashModal({ open, onClose }: TrashModalProps) {
   const [data, setData] = useState<TrashState | null>(null);
   const [loading, setLoading] = useState(false);
@@ -62,9 +103,26 @@ export function TrashModal({ open, onClose }: TrashModalProps) {
     }
   };
 
-  const handlePurgeOne = async (id: number) => {
+  const purgeWithAndroidFallback = async (
+    target: { type: 'entry'; id: number } | { type: 'all' },
+    paths: string[],
+  ) => {
     try {
-      await invoke('library_purge_trash', { target: { type: 'entry', id } });
+      await invoke('library_purge_trash', { target });
+      return true;
+    } catch (error) {
+      if (paths.length > 0 && (await requestAndroidMediaDelete(paths))) {
+        await invoke('library_purge_trash', { target });
+        return true;
+      }
+      throw error;
+    }
+  };
+
+  const handlePurgeOne = async (id: number) => {
+    const entry = data?.entries.find((item) => item.id === id);
+    try {
+      await purgeWithAndroidFallback({ type: 'entry', id }, entry ? [entry.track.path] : []);
       toast.info('Трек удалён навсегда');
       void load();
     } catch (error) {
@@ -73,8 +131,9 @@ export function TrashModal({ open, onClose }: TrashModalProps) {
   };
 
   const handlePurgeAll = async () => {
+    const paths = data?.entries.map((entry) => entry.track.path) ?? [];
     try {
-      await invoke('library_purge_trash', { target: { type: 'all' } });
+      await purgeWithAndroidFallback({ type: 'all' }, paths);
       toast.info('Корзина очищена');
       void load();
     } catch (error) {
