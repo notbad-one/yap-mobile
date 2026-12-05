@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   IconChevronDown,
   IconEdit,
@@ -74,6 +74,11 @@ function LyricsPage() {
   const [editorText, setEditorText] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const lyricsScrollRef = useRef<HTMLDivElement>(null);
+  const lineRefs = useRef<Map<number, HTMLButtonElement | null>>(new Map());
+  const manualScrollUntilRef = useRef(0);
+  const prevTrackForScrollRef = useRef<string | null>(null);
+
   useEffect(() => {
     setOffsetMs(currentTrack?.lyricsOffsetMs ?? 0);
   }, [currentTrack?.id, currentTrack?.lyricsOffsetMs]);
@@ -120,6 +125,38 @@ function LyricsPage() {
     }
     return idx;
   }, [lines, effectiveTime]);
+
+  useEffect(() => {
+    lineRefs.current.clear();
+    manualScrollUntilRef.current = 0;
+    prevTrackForScrollRef.current = null;
+  }, [currentTrackPath, rawText]);
+
+  useEffect(() => {
+    if (!hasSynced || activeIndex < 0) return;
+    const isTrackChange = prevTrackForScrollRef.current !== currentTrackPath;
+    prevTrackForScrollRef.current = currentTrackPath;
+    if (!isTrackChange && Date.now() < manualScrollUntilRef.current) return;
+
+    const container = lyricsScrollRef.current;
+    const lineEl = lineRefs.current.get(activeIndex);
+    if (!container || !lineEl) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const lineRect = lineEl.getBoundingClientRect();
+    const targetTop = Math.max(
+      0,
+      container.scrollTop + (lineRect.top - containerRect.top) - (container.clientHeight - lineRect.height) / 2,
+    );
+    container.scrollTo({
+      top: targetTop,
+      behavior: isTrackChange ? 'auto' : 'smooth',
+    });
+  }, [hasSynced, activeIndex, currentTrackPath]);
+
+  const pauseAutoCenter = () => {
+    manualScrollUntilRef.current = Date.now() + 3000;
+  };
 
   const updateOffset = (nextOffset: number) => {
     const clamped = Math.max(-60000, Math.min(60000, nextOffset));
@@ -274,9 +311,24 @@ function LyricsPage() {
         </div>
       )}
 
-      <div className="my-[10px] flex min-h-0 flex-1 flex-col overflow-y-auto rounded-[20px] border border-yap-border bg-yap-surface px-[20px] py-[28px] [scrollbar-width:none]">
+      <div
+        ref={lyricsScrollRef}
+        onTouchStart={pauseAutoCenter}
+        onWheel={pauseAutoCenter}
+        style={
+          hasSynced
+            ? {
+                WebkitMaskImage:
+                  'linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)',
+                maskImage:
+                  'linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)',
+              }
+            : undefined
+        }
+        className="my-[10px] flex min-h-0 flex-1 flex-col overflow-y-auto rounded-[20px] border border-yap-border bg-yap-surface px-[20px] [scrollbar-width:none]"
+      >
         {lines.length === 0 ? (
-          <div className="my-auto flex flex-col items-center gap-[12px] text-center">
+          <div className="my-auto flex flex-col items-center gap-[12px] py-[28px] text-center">
             <span className="text-[14px] text-yap-muted">Текст для этого трека не найден</span>
             {currentTrack && (
               <div className="flex gap-[8px]">
@@ -303,23 +355,36 @@ function LyricsPage() {
             )}
           </div>
         ) : (
-          <div className="flex flex-col items-center gap-[18px] text-center">
+          <div
+            className={`flex flex-col items-center text-center ${
+              hasSynced ? 'gap-[22px] py-[32dvh]' : 'gap-[16px] py-[28px]'
+            }`}
+          >
             {lines.map((line, i) => {
               const isActive = i === activeIndex;
+              const isPast = hasSynced && activeIndex >= 0 && i < activeIndex;
               return (
                 <button
                   key={`${i}-${line.text}`}
+                  ref={(el) => {
+                    lineRefs.current.set(i, el);
+                  }}
                   type="button"
                   disabled={line.time === null}
                   onClick={() => {
                     if (line.time !== null && currentTrackPath) {
+                      manualScrollUntilRef.current = 0;
                       commitSeek(currentTrackPath, Math.max(0, line.time - offsetMs / 1000));
                     }
                   }}
-                  className={`m-0 text-center leading-[1.35] transition-colors ${
-                    isActive
-                      ? 'text-[19px] font-semibold text-yap-text'
-                      : 'text-[15px] font-normal text-yap-muted hover:text-yap-text'
+                  className={`m-0 w-full text-center transition-all duration-300 ease-out ${
+                    !hasSynced
+                      ? 'text-[20px] font-medium leading-[1.45] text-yap-text/90'
+                      : isActive
+                        ? 'scale-[1.03] text-[26px] font-bold leading-[1.28] text-yap-text'
+                        : isPast
+                          ? 'text-[21px] font-semibold leading-[1.34] text-yap-muted/60 hover:text-yap-text'
+                          : 'text-[21px] font-semibold leading-[1.34] text-yap-muted hover:text-yap-text'
                   }`}
                 >
                   {line.text}
