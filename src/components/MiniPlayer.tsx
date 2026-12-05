@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router';
 import { IconDisc, IconPause, IconPlay, IconSkipForward } from '@/components/Icons';
+import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
 import { useTrackCover } from '@/hooks/useTrackCover';
 import { usePlayerStore } from '@/stores/playerStore';
 import { formatPlaybackTime } from '@/utils/formatPlaybackTime';
@@ -13,8 +14,13 @@ export function MiniPlayer() {
   const duration = usePlayerStore((s) => s.duration);
   const setPlaying = usePlayerStore((s) => s.setPlaying);
   const playNext = usePlayerStore((s) => s.playNext);
+  const playPrevious = usePlayerStore((s) => s.playPrevious);
 
   const { coverSrc: coverUrl } = useTrackCover(currentTrackPath ?? undefined);
+  const { horizontalSwipeProps, swipeTrackStyle, consumeDidSwipe } = useHorizontalSwipe({
+    onSwipeLeft: playNext,
+    onSwipeRight: playPrevious,
+  });
 
   if (!currentTrack && !currentTrackPath) {
     return null;
@@ -33,17 +39,21 @@ export function MiniPlayer() {
     <div
       role="button"
       tabIndex={0}
-      onClick={() => void navigate({ to: '/player' })}
+      {...horizontalSwipeProps}
+      onClick={() => {
+        if (consumeDidSwipe()) return;
+        void navigate({ to: '/player' });
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           void navigate({ to: '/player' });
         }
       }}
-      className="flex h-[80px] w-full flex-col justify-between rounded-[18px] border border-[#27272a] bg-[#18181b] px-[14px] py-[11px] active:scale-[0.99]"
+      className="flex h-[80px] w-full touch-pan-y select-none flex-col justify-between overflow-hidden rounded-[18px] border border-[#27272a] bg-[#18181b] px-[14px] py-[11px] active:scale-[0.99]"
     >
       <div className="flex w-full items-center justify-between gap-[12px]">
-        <div className="flex min-w-0 flex-1 items-center gap-[12px]">
+        <div style={swipeTrackStyle} className="flex min-w-0 flex-1 items-center gap-[12px]">
           <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-[#2f4bbe]">
             {coverUrl ? (
               <img src={coverUrl} alt="" decoding="async" className="yap-cover-fade h-full w-full object-cover" />

@@ -126,7 +126,7 @@ function RootLayout() {
           <div
             ref={contentRef}
             key={pathname}
-            className={`${hideChrome ? 'yap-player-transition' : 'yap-page-transition'} min-h-full`}
+            className={hideChrome ? 'yap-player-transition h-full' : 'yap-page-transition min-h-full'}
           >
             <Outlet />
           </div>

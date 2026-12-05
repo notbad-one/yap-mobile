@@ -12,6 +12,7 @@ import {
   IconTrack,
 } from '@/components/Icons';
 import { PlayerBottomNav } from '@/components/PlayerBottomNav';
+import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
 import { useSwipeDown } from '@/hooks/useSwipeDown';
 import { useTrackCover } from '@/hooks/useTrackCover';
 import { usePlayerStore } from '@/stores/playerStore';
@@ -46,6 +47,10 @@ function PlayerPage() {
 
   const collapse = () => void navigate({ to: getLastLibraryPath(), replace: true });
   const { swipeProps, swipeStyle } = useSwipeDown({ onDismiss: collapse });
+  const { horizontalSwipeProps, swipeTrackStyle } = useHorizontalSwipe({
+    onSwipeLeft: playNext,
+    onSwipeRight: playPrevious,
+  });
 
   const totalDuration = duration || currentTrack?.duration || 0;
   const displayTime = draggingTime ?? currentTime;
@@ -72,59 +77,68 @@ function PlayerPage() {
     <main
       {...swipeProps}
       style={swipeStyle}
-      className="flex min-h-full flex-col px-[16px] pb-[max(18px,env(safe-area-inset-bottom))] pt-[6px]"
+      className="flex h-full min-h-full flex-col justify-between px-[16px] pb-[max(18px,env(safe-area-inset-bottom))] pt-[6px]"
     >
-      <div className="mx-auto mb-[6px] h-[4px] w-[36px] flex-none rounded-full bg-[#27272a]" />
+      <div className="flex-none">
+        <div className="mx-auto mb-[6px] h-[4px] w-[36px] rounded-full bg-[#27272a]" />
 
-      <div className="flex h-[40px] flex-none items-center justify-between">
-        <button
-          type="button"
-          aria-label="Свернуть плеер"
-          onClick={collapse}
-          className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-[#101012]/65 text-[#fafafa] hover:bg-[#1c1c1f]"
-        >
-          <IconChevronDown size={20} />
-        </button>
+        <div className="flex h-[40px] items-center justify-between">
+          <button
+            type="button"
+            aria-label="Свернуть плеер"
+            onClick={collapse}
+            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-[#101012]/65 text-[#fafafa] hover:bg-[#1c1c1f]"
+          >
+            <IconChevronDown size={20} />
+          </button>
 
-        <div className="flex min-w-0 flex-col items-center px-[12px]">
-          <span className="text-[10px] font-normal tracking-[0.06em] text-[#a1a1aa]">
-            ИЗ ЛОКАЛЬНОЙ МЕДИАТЕКИ
-          </span>
-          <span className="max-w-[200px] truncate text-[13px] font-medium text-[#fafafa]">
-            {albumTitle}
-          </span>
+          <div className="flex min-w-0 flex-col items-center px-[12px]">
+            <span className="text-[10px] font-normal tracking-[0.06em] text-[#a1a1aa]">
+              ИЗ ЛОКАЛЬНОЙ МЕДИАТЕКИ
+            </span>
+            <span className="max-w-[200px] truncate text-[13px] font-medium text-[#fafafa]">
+              {albumTitle}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            aria-label="Дополнительно"
+            onClick={() => {
+              if (currentTrack) openMenu(currentTrack);
+            }}
+            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-[#101012]/65 text-[#fafafa] hover:bg-[#1c1c1f]"
+          >
+            <IconMore size={18} />
+          </button>
         </div>
-
-        <button
-          type="button"
-          aria-label="Дополнительно"
-          onClick={() => {
-            if (currentTrack) openMenu(currentTrack);
-          }}
-          className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-[#101012]/65 text-[#fafafa] hover:bg-[#1c1c1f]"
-        >
-          <IconMore size={18} />
-        </button>
       </div>
 
-      <div className="my-auto flex w-full flex-col gap-[18px] py-[12px]">
-        <div className="flex flex-col items-center">
-          <div className="flex aspect-square w-full max-w-[308px] items-center justify-center overflow-hidden rounded-[20px] border border-[#1c1c29] bg-[#111526]">
-            {coverUrl ? (
-              <img src={coverUrl} alt={title} decoding="async" className="yap-cover-fade h-full w-full object-cover" />
-            ) : (
-              <IconTrack size={80} className="text-[#3f5bd8]" />
-            )}
+      <div className="my-auto flex w-full flex-col gap-[16px] py-[10px]">
+        <div
+          {...horizontalSwipeProps}
+          style={swipeTrackStyle}
+          className="flex touch-pan-y select-none flex-col gap-[16px]"
+        >
+          <div className="flex flex-col items-center">
+            <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-[#1c1c29] bg-[#111526]">
+              {coverUrl ? (
+                <img src={coverUrl} alt={title} decoding="async" className="yap-cover-fade h-full w-full object-cover" />
+              ) : (
+                <IconTrack size={96} className="text-[#3f5bd8]" />
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-[4px]">
+            <h1 className="m-0 truncate text-[24px] font-medium leading-[1.21] text-[#fafafa]">
+              {title}
+            </h1>
+            <p className="m-0 truncate text-[16px] font-normal text-[#a1a1aa]">{artist}</p>
           </div>
         </div>
 
         <div className="flex flex-col gap-[14px]">
-        <div className="flex flex-col gap-[4px]">
-          <h1 className="m-0 truncate text-[24px] font-medium leading-[1.21] text-[#fafafa]">
-            {title}
-          </h1>
-          <p className="m-0 truncate text-[16px] font-normal text-[#a1a1aa]">{artist}</p>
-        </div>
 
         <div className="flex flex-col gap-[6px]">
           <div className="relative flex h-[28px] items-center">
