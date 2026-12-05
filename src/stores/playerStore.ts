@@ -223,9 +223,29 @@ const refreshPrevTrack = (path: string | null) => {
   }).catch((error) => console.warn('Could not load previous track metadata', error));
 };
 
+const SHUFFLE_STORAGE_KEY = 'yap-shuffle';
+
+const readShufflePreference = () => {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(SHUFFLE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const writeShufflePreference = (enabled: boolean) => {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(SHUFFLE_STORAGE_KEY, enabled ? '1' : '0');
+    }
+  } catch {
+    // ignore storage errors
+  }
+};
+
 const persistedState = () => {
-  const { volume, currentTrackPath, currentTime } = usePlayerStore.getState();
-  return { volume, currentTrackPath, currentTime };
+  const { volume, currentTrackPath, currentTime, shuffle } = usePlayerStore.getState();
+  return { volume, currentTrackPath, currentTime, shuffle };
 };
 
 const savePlayerState = () => {
@@ -283,6 +303,10 @@ const applySnapshot = (snapshot: AudioSnapshot) => {
   }
 
   const changedTrack = previous?.path !== snapshot.path;
+  const shuffleChanged = previous !== undefined && previous.shuffle !== snapshot.shuffle;
+  if (shuffleChanged) {
+    writeShufflePreference(snapshot.shuffle);
+  }
   syncAndroidMediaNotification(changedTrack || previous?.playing !== snapshot.playing);
   if (changedTrack) refreshCurrentTrack(snapshot.path);
   if (nextTrackChanged) {
@@ -295,9 +319,9 @@ const applySnapshot = (snapshot: AudioSnapshot) => {
   }
   const paused = previous?.playing && !snapshot.playing;
   const checkpoint = snapshot.playing && Date.now() - lastSavedAt >= 15000;
-  if (snapshot.path && (changedTrack || paused || checkpoint)) {
+  if (shuffleChanged || (snapshot.path && (changedTrack || paused || checkpoint))) {
     lastSavedAt = Date.now();
-    void savePlayerState().catch((error) => console.warn('Could not save playback position', error));
+    void savePlayerState().catch((error) => console.warn('Could not save playback state', error));
   }
 };
 
@@ -409,7 +433,12 @@ export const startPlayer = async () => {
       store.commitSeek(store.currentTrackPath, Math.max(0, valueMs / 1000));
     }
   };
-  const saved = await invoke<{ volume?: number; currentTrackPath?: string; currentTime?: number }>(
+  const saved = await invoke<{
+    volume?: number;
+    currentTrackPath?: string;
+    currentTime?: number;
+    shuffle?: boolean;
+  }>(
     'plugin:zustand|load',
     { id: PLAYER_STORE_ID },
   );
@@ -423,6 +452,12 @@ export const startPlayer = async () => {
   const volume = 1.0;
   await send({ type: 'configure', volume, normalization: volumeNormEnabled ? volumeNormLevel : 'off', restartOnPrevious });
   if (transitions.enabled) await send(transitionAction(transitions));
+  applySnapshot(snapshot);
+  const savedShuffle = typeof saved.shuffle === 'boolean' ? saved.shuffle : readShufflePreference();
+  writeShufflePreference(savedShuffle);
+  if (savedShuffle !== snapshot.shuffle) {
+    await send({ type: 'toggleShuffle' });
+  }
   if (!snapshot.path && saved.currentTrackPath) {
     const position = Number.isFinite(saved.currentTime) ? Math.max(0, saved.currentTime ?? 0) : 0;
     if (!await startTrackQuery(libraryOrder, { type: 'path', path: saved.currentTrackPath }, position, false)) {
@@ -505,7 +540,7 @@ export const usePlayerStore = create<PlayerState>((_set, get) => {
   prevTrack: null,
   clipId: null,
   timeline: 0,
-  shuffle: false,
+  shuffle: readShufflePreference(),
   repeat: 'off',
   toggleShuffle: () => (isTauri() ? dispatch({ type: 'toggleShuffle' }) : webAudio.toggleShuffle()),
   cycleRepeat: () => (isTauri() ? dispatch({ type: 'cycleRepeat' }) : webAudio.cycleRepeat()),

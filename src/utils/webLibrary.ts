@@ -239,7 +239,13 @@ class WebAudioEngine {
   private sourceQueue: Track[] = [];
   private queue: Track[] = [];
   private index = 0;
-  private shuffle = false;
+  private shuffle = (() => {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem('yap-shuffle') === '1';
+    } catch {
+      return false;
+    }
+  })();
   private repeat: 'off' | 'all' | 'one' = 'off';
   private generation = 1;
   private listener: ((state: {
@@ -411,6 +417,13 @@ class WebAudioEngine {
 
   toggleShuffle() {
     this.shuffle = !this.shuffle;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('yap-shuffle', this.shuffle ? '1' : '0');
+      }
+    } catch {
+      // ignore storage errors
+    }
     const current = this.queue[this.index];
     if (this.sourceQueue.length > 1) {
       if (this.shuffle && current) {
