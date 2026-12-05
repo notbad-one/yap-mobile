@@ -3,6 +3,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { SearchBar } from '@/components/SearchBar';
 import { SortDropdown, type SortOption } from '@/components/SortDropdown';
 import { TrackArtwork } from '@/components/TrackArtwork';
+import { VirtualList } from '@/components/VirtualList';
 import { useCollections } from '@/hooks/useLibrary';
 import { useTrackViewStore } from '@/stores/trackViewStore';
 import { catalogNames, formatTrackCount } from '@/utils/collections';
@@ -108,17 +109,22 @@ function ArtistsPage() {
           <p className="m-0 text-[14px] text-[#a1a1aa]">Исполнители не найдены</p>
         </div>
       ) : layout === 'grid' ? (
-        <div className="grid grid-cols-2 gap-[8px]">
-          {sorted.map((artist, index) => {
+        <VirtualList
+          items={sorted}
+          columns={2}
+          gap={8}
+          rowHeight={(w) => 30 + 10 + Math.min(136, Math.max(60, Math.floor((w - 8) / 2) - 28)) + 38}
+          listClassName="grid grid-cols-2 gap-[8px]"
+          getKey={(artist) => artist.id}
+          renderItem={(artist, index) => {
             const active = index === 0;
             return (
               <button
-                key={artist.id}
                 type="button"
                 onClick={() =>
                   void navigate({ to: '/artists/$artistId', params: { artistId: artist.id } })
                 }
-                className="yap-grid-card flex flex-col items-center justify-center gap-[10px] rounded-[14px] border border-[#1c1c20] bg-[#101012] px-[14px] pb-[14px] pt-[16px] text-center hover:bg-[#1c1c1f] active:scale-[0.985]"
+                className="yap-grid-card flex w-full flex-col items-center justify-center gap-[10px] rounded-[14px] border border-[#1c1c20] bg-[#101012] px-[14px] pb-[14px] pt-[16px] text-center hover:bg-[#1c1c1f] active:opacity-80"
               >
                 <div
                   className={`flex aspect-square w-full max-w-[136px] items-center justify-center overflow-hidden rounded-full border ${
@@ -134,10 +140,11 @@ function ArtistsPage() {
                     size={136}
                     iconSize={46}
                     rounded="rounded-full"
+                    lazy={false}
                     className={`!h-full !w-full ${active ? '!bg-[#14182b]' : '!bg-[#1c1c20]'}`}
                   />
                 </div>
-                <div className="flex w-full min-w-0 flex-col gap-[3px]">
+                <div className="flex h-[38px] w-full min-w-0 flex-col justify-center gap-[3px]">
                   <p className="m-0 truncate text-[14px] font-medium leading-[1.21] text-[#fafafa]">
                     {artist.name}
                   </p>
@@ -147,20 +154,23 @@ function ArtistsPage() {
                 </div>
               </button>
             );
-          })}
-        </div>
+          }}
+        />
       ) : (
-        <div className="flex flex-col gap-[4px]">
-          {sorted.map((artist, index) => {
+        <VirtualList
+          items={sorted}
+          rowHeight={58}
+          gap={4}
+          getKey={(artist) => artist.id}
+          renderItem={(artist, index) => {
             const active = index === 0;
             return (
               <button
-                key={artist.id}
                 type="button"
                 onClick={() =>
                   void navigate({ to: '/artists/$artistId', params: { artistId: artist.id } })
                 }
-                className="yap-list-item flex h-[58px] w-full items-center gap-[12px] rounded-[12px] bg-[#101012] px-[10px] py-[8px] text-left hover:bg-[#1c1c1f] active:scale-[0.985]"
+                className="yap-list-item flex h-[58px] w-full items-center gap-[12px] rounded-[12px] bg-[#101012] px-[10px] py-[8px] text-left hover:bg-[#1c1c1f] active:opacity-80"
               >
                 <div
                   className={`flex h-[40px] w-[40px] flex-none items-center justify-center overflow-hidden rounded-full border ${
@@ -176,6 +186,7 @@ function ArtistsPage() {
                     size={40}
                     iconSize={18}
                     rounded="rounded-full"
+                    lazy={false}
                     className={`!h-full !w-full ${active ? '!bg-[#14182b]' : '!bg-[#1c1c20]'}`}
                   />
                 </div>
@@ -192,8 +203,8 @@ function ArtistsPage() {
                 </span>
               </button>
             );
-          })}
-        </div>
+          }}
+        />
       )}
     </div>
   );

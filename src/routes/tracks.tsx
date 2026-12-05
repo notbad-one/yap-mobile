@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { SearchBar } from '@/components/SearchBar';
 import { SortDropdown, type SortOption } from '@/components/SortDropdown';
 import { TrackRow } from '@/components/TrackRow';
+import { VirtualList } from '@/components/VirtualList';
 import { useCatalogRevision, useTrackPages } from '@/hooks/useLibrary';
 import { usePlayerStore } from '@/stores/playerStore';
 import { useTrackViewStore, type TrackSort } from '@/stores/trackViewStore';
@@ -127,14 +128,20 @@ function TracksPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-[4px]">
-          {displayTracks.map((track) => (
-            <TrackRow
-              key={track.path}
-              track={track}
-              active={currentTrackPath === track.path}
-              onClick={() => playTrack(track, displayTracks)}
-            />
-          ))}
+          <VirtualList
+            items={displayTracks}
+            rowHeight={60}
+            gap={4}
+            getKey={(track) => track.path}
+            renderItem={(track) => (
+              <TrackRow
+                track={track}
+                active={currentTrackPath === track.path}
+                lazyCover={false}
+                onClick={() => playTrack(track, displayTracks)}
+              />
+            )}
+          />
           {hasMore && <div ref={sentinelRef} className="h-[24px]" />}
           {loadingMore && (
             <div className="flex items-center justify-center gap-[8px] py-[10px] text-[12px] text-[#a1a1aa]">

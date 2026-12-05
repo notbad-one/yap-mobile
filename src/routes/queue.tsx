@@ -4,6 +4,7 @@ import { IconChevronDown, IconQueue, IconShuffle, IconTrash } from '@/components
 import { PlayerBottomNav } from '@/components/PlayerBottomNav';
 import { TrackArtwork } from '@/components/TrackArtwork';
 import { TrackRow } from '@/components/TrackRow';
+import { VirtualList } from '@/components/VirtualList';
 import { useSwipeDown } from '@/hooks/useSwipeDown';
 import { inspectQueue, usePlayerStore } from '@/stores/playerStore';
 import type { Track } from '@/types/Track';
@@ -82,7 +83,10 @@ function QueuePage() {
         </button>
       </div>
 
-      <div className="my-[10px] flex min-h-0 flex-1 flex-col gap-[12px] overflow-y-auto [scrollbar-width:none]">
+      <div
+        data-virtual-scroll
+        className="my-[10px] flex min-h-0 flex-1 flex-col gap-[12px] overflow-y-auto [scrollbar-width:none]"
+      >
         {currentTrack && (
           <section className="flex flex-col gap-[6px]">
             <span className="text-[12px] text-[#a1a1aa]">Сейчас играет</span>
@@ -123,8 +127,12 @@ function QueuePage() {
               Очередь пуста
             </div>
           ) : (
-            <div className="flex flex-col gap-[4px]">
-              {entries.map((entry, idx) => {
+            <VirtualList
+              items={entries}
+              rowHeight={60}
+              gap={4}
+              getKey={(entry, idx) => `${entry.path}-${idx}`}
+              renderItem={(entry, idx) => {
                 const fallbackName = entry.path.split(/[\\/]/).pop() ?? 'Трек';
                 const track: Track = entry.track ?? {
                   id: idx,
@@ -147,8 +155,8 @@ function QueuePage() {
                 };
                 return (
                   <TrackRow
-                    key={`${entry.path}-${idx}`}
                     track={track}
+                    lazyCover={false}
                     onClick={() => jumpToQueueItem(queueIndex + 1 + idx, generation)}
                     rightSlot={
                       <div className="flex items-center gap-[8px] text-[#a1a1aa]">
@@ -160,8 +168,8 @@ function QueuePage() {
                     }
                   />
                 );
-              })}
-            </div>
+              }}
+            />
           )}
         </section>
       </div>

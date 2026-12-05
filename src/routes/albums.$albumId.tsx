@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { IconChevronLeft, IconPlay, IconQueue, IconShuffle } from '@/components/Icons';
 import { TrackArtwork } from '@/components/TrackArtwork';
 import { TrackRow } from '@/components/TrackRow';
+import { VirtualList } from '@/components/VirtualList';
 import { useCollectionTracks, useCollections } from '@/hooks/useLibrary';
 import { addTrackToQueue, usePlayerStore } from '@/stores/playerStore';
 import { decodeRouteParam, formatTrackCount } from '@/utils/collections';
@@ -140,18 +141,22 @@ function AlbumDetailPage() {
           <span className="kit-spinner" />
         </div>
       ) : (
-        <div className="flex flex-col gap-[4px]">
-          {tracks.map((track, idx) => (
+        <VirtualList
+          items={tracks}
+          rowHeight={60}
+          gap={4}
+          getKey={(track) => track.path}
+          renderItem={(track, idx) => (
             <TrackRow
-              key={track.path}
               track={track}
               indexNumber={track.trackNumber ?? idx + 1}
               subtitle={track.artists.join(', ')}
               active={currentTrackPath === track.path}
+              lazyCover={false}
               onClick={() => playTrack(track, tracks)}
             />
-          ))}
-        </div>
+          )}
+        />
       )}
     </div>
   );

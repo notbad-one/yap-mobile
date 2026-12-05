@@ -58,44 +58,70 @@ async fn get_cover(
     app: tauri::AppHandle,
     folders: State<'_, MusicFolders>,
     path: String,
+    max_size: Option<u32>,
 ) -> Result<Response, String> {
     let cache = app
         .path()
         .app_cache_dir()
         .map_err(|error| error.to_string())?
         .join("covers");
+    let target_size = max_size.map(|size| size.clamp(64, 1024));
     let roots = Arc::clone(&folders.canonical);
     let bytes = tauri::async_runtime::spawn_blocking(move || {
         let path = audio::library_track_path(&path, &roots).ok()?;
+        let path_str = path.to_str()?;
+
+        if let Some(limit) = target_size {
+            let thumb_file = cover::thumbnail_cache_file(&cache, path_str, limit);
+            if let Some(cached) = cover::read_cached_thumbnail(&thumb_file, &path) {
+                return Some(cached);
+            }
+        }
+
         let library = app.state::<library::Library>();
-        let mut candidates = library.album_cover_paths(path.to_str()?).ok()?;
+        let mut raw_cover: Option<Vec<u8>> = None;
+        let mut candidates = library.album_cover_paths(path_str).ok()?;
         if let Some(first) = candidates.first() {
             if let Ok(track) = audio::library_track_path(first, &roots) {
-                if let Some(bytes) = cover::folder_cover(&track) {
-                    return Some(bytes);
-                }
+                raw_cover = cover::folder_cover(&track);
             }
         } else {
-            candidates.push(path.to_str()?.to_owned());
+            candidates.push(path_str.to_owned());
         }
-        for candidate in candidates {
-            let Ok(candidate) = audio::library_track_path(&candidate, &roots) else {
-                continue;
-            };
-            if let Some(bytes) = cover::load_cover(&candidate, &cache).map(|(bytes, _)| bytes) {
-                return Some(bytes);
-            }
-            if let Some(bytes) = library.resolver_cover(&candidate) {
-                return Some(bytes);
-            }
-            if let Some(bytes) = library
-                .external_cover(&candidate)
-                .filter(|bytes| !bytes.is_empty())
-            {
-                return Some(bytes);
+        if raw_cover.is_none() {
+            for candidate in candidates {
+                let Ok(candidate) = audio::library_track_path(&candidate, &roots) else {
+                    continue;
+                };
+                if let Some(bytes) = cover::load_cover(&candidate, &cache).map(|(bytes, _)| bytes) {
+                    raw_cover = Some(bytes);
+                    break;
+                }
+                if let Some(bytes) = library.resolver_cover(&candidate) {
+                    raw_cover = Some(bytes);
+                    break;
+                }
+                if let Some(bytes) = library
+                    .external_cover(&candidate)
+                    .filter(|bytes| !bytes.is_empty())
+                {
+                    raw_cover = Some(bytes);
+                    break;
+                }
             }
         }
-        library.release_cover(&path)
+        if raw_cover.is_none() {
+            raw_cover = library.release_cover(&path);
+        }
+
+        let bytes = raw_cover?;
+        if let Some(limit) = target_size {
+            let final_bytes = cover::downscale_cover(&bytes, limit).unwrap_or(bytes);
+            let thumb_file = cover::thumbnail_cache_file(&cache, path_str, limit);
+            cover::write_cached_thumbnail(&thumb_file, &final_bytes);
+            return Some(final_bytes);
+        }
+        Some(bytes)
     })
     .await
     .map_err(|error| error.to_string())?;

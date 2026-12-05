@@ -23,7 +23,7 @@ export function AppToaster() {
             onClick={() => dismissToast(item.id)}
             className={`${
               item.exiting ? 'yap-toast-out' : 'yap-toast-in'
-            } pointer-events-auto flex w-full cursor-pointer items-center gap-[10px] rounded-[14px] border border-[#27272a] bg-[#18181b]/95 px-[12px] py-[10px] shadow-[0_10px_28px_rgba(0,0,0,0.55)] backdrop-blur-md`}
+            } pointer-events-auto flex w-full cursor-pointer items-center gap-[10px] rounded-[14px] border border-[#27272a] bg-[#18181b] px-[12px] py-[10px] shadow-[0_6px_16px_rgba(0,0,0,0.45)]`}
           >
             <span
               aria-hidden="true"

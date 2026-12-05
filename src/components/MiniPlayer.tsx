@@ -5,6 +5,33 @@ import { useTrackCover } from '@/hooks/useTrackCover';
 import { usePlayerStore } from '@/stores/playerStore';
 import { formatPlaybackTime } from '@/utils/formatPlaybackTime';
 
+function MiniPlayerSubtitle({ artist, fallbackDuration }: { artist: string; fallbackDuration: number }) {
+  const currentTime = usePlayerStore((s) => s.currentTime);
+  const duration = usePlayerStore((s) => s.duration);
+  const totalDuration = duration || fallbackDuration;
+  return (
+    <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-[#a1a1aa]">
+      {artist} · {formatPlaybackTime(currentTime)} / {formatPlaybackTime(totalDuration)}
+    </p>
+  );
+}
+
+function MiniPlayerProgress({ fallbackDuration }: { fallbackDuration: number }) {
+  const currentTime = usePlayerStore((s) => s.currentTime);
+  const duration = usePlayerStore((s) => s.duration);
+  const totalDuration = duration || fallbackDuration;
+  const progress =
+    totalDuration > 0 ? Math.min(100, Math.max(0, (currentTime / totalDuration) * 100)) : 0;
+  return (
+    <div className="h-[4px] w-full overflow-hidden rounded-[4px] bg-[#27272a]">
+      <div
+        className="h-full w-full origin-left rounded-[4px] bg-[#3f5bd8]"
+        style={{ transform: `scaleX(${progress / 100})` }}
+      />
+    </div>
+  );
+}
+
 export function MiniPlayer() {
   const navigate = useNavigate();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -14,15 +41,13 @@ export function MiniPlayer() {
   const prevTrack = usePlayerStore((s) => s.prevTrack);
   const prevTrackPath = usePlayerStore((s) => s.prevTrackPath);
   const playing = usePlayerStore((s) => s.playing);
-  const currentTime = usePlayerStore((s) => s.currentTime);
-  const duration = usePlayerStore((s) => s.duration);
   const setPlaying = usePlayerStore((s) => s.setPlaying);
   const playNext = usePlayerStore((s) => s.playNext);
   const playPrevious = usePlayerStore((s) => s.playPrevious);
 
-  const { coverSrc: coverUrl } = useTrackCover(currentTrackPath ?? undefined);
-  const { coverSrc: nextCoverUrl } = useTrackCover(nextTrackPath ?? undefined);
-  const { coverSrc: prevCoverUrl } = useTrackCover(prevTrackPath ?? undefined);
+  const { coverSrc: coverUrl } = useTrackCover(currentTrackPath ?? undefined, true, 160);
+  const { coverSrc: nextCoverUrl } = useTrackCover(nextTrackPath ?? undefined, true, 160);
+  const { coverSrc: prevCoverUrl } = useTrackCover(prevTrackPath ?? undefined, true, 160);
   const { offsetX, animating, horizontalSwipeProps, swipeTrackStyle, consumeDidSwipe } = useHorizontalSwipe({
     onSwipeLeft: playNext,
     onSwipeRight: playPrevious,
@@ -41,9 +66,7 @@ export function MiniPlayer() {
     currentTrack?.artists && currentTrack.artists.length > 0
       ? currentTrack.artists.join(', ')
       : 'Локальный трек';
-  const totalDuration = duration || currentTrack?.duration || 0;
-  const progress =
-    totalDuration > 0 ? Math.min(100, Math.max(0, (currentTime / totalDuration) * 100)) : 0;
+  const fallbackDuration = currentTrack?.duration || 0;
   const nextTitle = nextTrack?.name ?? nextTrackPath?.split(/[\\/]/).pop() ?? title;
   const nextArtist =
     nextTrack?.artists && nextTrack.artists.length > 0 ? nextTrack.artists.join(', ') : artist;
@@ -67,7 +90,7 @@ export function MiniPlayer() {
           void navigate({ to: '/player' });
         }
       }}
-      className="flex h-[80px] w-full touch-pan-y select-none flex-col justify-between overflow-hidden rounded-[18px] border border-[#27272a] bg-[#18181b] px-[14px] py-[11px] active:scale-[0.99]"
+      className="flex h-[80px] w-full touch-pan-y select-none flex-col justify-between overflow-hidden rounded-[18px] border border-[#27272a] bg-[#18181b] px-[14px] py-[11px] active:opacity-90"
     >
       <div className="flex w-full items-center justify-between gap-[12px]">
         <div className="min-w-0 flex-1 overflow-hidden">
@@ -108,9 +131,7 @@ export function MiniPlayer() {
                 <p className="m-0 truncate text-[15px] font-medium leading-[1.22] text-[#fafafa]">
                   {title}
                 </p>
-                <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-[#a1a1aa]">
-                  {artist} · {formatPlaybackTime(currentTime)} / {formatPlaybackTime(totalDuration)}
-                </p>
+                <MiniPlayerSubtitle artist={artist} fallbackDuration={fallbackDuration} />
               </div>
             </div>
 
@@ -166,12 +187,7 @@ export function MiniPlayer() {
         </div>
       </div>
 
-      <div className="h-[4px] w-full overflow-hidden rounded-[4px] bg-[#27272a]">
-        <div
-          className="h-full w-full origin-left rounded-[4px] bg-[#3f5bd8] transition-transform duration-150 ease-out"
-          style={{ transform: `scaleX(${progress / 100})` }}
-        />
-      </div>
+      <MiniPlayerProgress fallbackDuration={fallbackDuration} />
     </div>
   );
 }

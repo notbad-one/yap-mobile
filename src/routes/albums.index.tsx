@@ -4,6 +4,7 @@ import { IconChevronLeft } from '@/components/Icons';
 import { SearchBar } from '@/components/SearchBar';
 import { SortDropdown, type SortOption } from '@/components/SortDropdown';
 import { TrackArtwork } from '@/components/TrackArtwork';
+import { VirtualList } from '@/components/VirtualList';
 import { useCollections } from '@/hooks/useLibrary';
 import { useTrackViewStore } from '@/stores/trackViewStore';
 import { catalogNames, formatTrackCount } from '@/utils/collections';
@@ -119,13 +120,18 @@ function AlbumsPage() {
           <p className="m-0 text-[14px] text-[#a1a1aa]">Альбомы не найдены</p>
         </div>
       ) : layout === 'grid' ? (
-        <div className="grid grid-cols-2 gap-[8px]">
-          {sorted.map((album, index) => (
+        <VirtualList
+          items={sorted}
+          columns={2}
+          gap={8}
+          rowHeight={(w) => Math.floor((w - 8) / 2) + 55}
+          listClassName="grid grid-cols-2 gap-[8px]"
+          getKey={(album) => album.id}
+          renderItem={(album, index) => (
             <button
-              key={album.id}
               type="button"
               onClick={() => void navigate({ to: '/albums/$albumId', params: { albumId: album.id } })}
-              className="yap-grid-card flex flex-col overflow-hidden rounded-[14px] bg-[#101012] text-left hover:bg-[#1c1c1f] active:scale-[0.985]"
+              className="yap-grid-card flex w-full flex-col overflow-hidden rounded-[14px] bg-[#101012] text-left hover:bg-[#1c1c1f] active:opacity-80"
             >
               <div className="aspect-square w-full">
                 <TrackArtwork
@@ -135,10 +141,11 @@ function AlbumsPage() {
                   size={175}
                   iconSize={40}
                   rounded="rounded-none"
+                  lazy={false}
                   className={`!h-full !w-full ${index === 0 ? '!bg-[#14182b]' : '!bg-[#18181d]'}`}
                 />
               </div>
-              <div className="flex flex-col gap-[2px] px-[12px] py-[10px]">
+              <div className="flex h-[55px] flex-col justify-center gap-[2px] px-[12px] py-[8px]">
                 <p className="m-0 truncate text-[15px] font-medium leading-[1.21] text-[#fafafa]">
                   {album.name}
                 </p>
@@ -148,16 +155,19 @@ function AlbumsPage() {
                 </p>
               </div>
             </button>
-          ))}
-        </div>
+          )}
+        />
       ) : (
-        <div className="flex flex-col gap-[4px]">
-          {sorted.map((album, index) => (
+        <VirtualList
+          items={sorted}
+          rowHeight={56}
+          gap={4}
+          getKey={(album) => album.id}
+          renderItem={(album, index) => (
             <button
-              key={album.id}
               type="button"
               onClick={() => void navigate({ to: '/albums/$albumId', params: { albumId: album.id } })}
-              className="yap-list-item flex h-[56px] w-full items-center gap-[12px] rounded-[12px] bg-[#101012] px-[10px] py-[8px] text-left hover:bg-[#1c1c1f] active:scale-[0.985]"
+              className="yap-list-item flex h-[56px] w-full items-center gap-[12px] rounded-[12px] bg-[#101012] px-[10px] py-[8px] text-left hover:bg-[#1c1c1f] active:opacity-80"
             >
               <TrackArtwork
                 path={album.coverPath}
@@ -166,6 +176,7 @@ function AlbumsPage() {
                 size={40}
                 iconSize={20}
                 rounded="rounded-[8px]"
+                lazy={false}
                 className={index === 0 ? '!bg-[#14182b]' : '!bg-[#18181d]'}
               />
               <div className="min-w-0 flex-1">
@@ -180,8 +191,8 @@ function AlbumsPage() {
                 {formatTrackCount(album.trackCount)}
               </span>
             </button>
-          ))}
-        </div>
+          )}
+        />
       )}
     </div>
   );

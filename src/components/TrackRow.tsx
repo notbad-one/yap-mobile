@@ -12,6 +12,7 @@ type TrackRowProps = {
   onClick: () => void;
   rightSlot?: preact.ComponentChildren;
   hideMenu?: boolean;
+  lazyCover?: boolean;
 };
 
 export function TrackRow({
@@ -22,6 +23,7 @@ export function TrackRow({
   onClick,
   rightSlot,
   hideMenu = false,
+  lazyCover = true,
 }: TrackRowProps) {
   const openMenu = useTrackActionsStore((s) => s.openMenu);
   const format = track.path.split('.').pop()?.toUpperCase() || '';
@@ -43,7 +45,7 @@ export function TrackRow({
           onClick();
         }
       }}
-      className={`yap-list-item flex h-[60px] w-full items-center gap-[12px] rounded-[14px] pl-[12px] pr-[6px] py-[8px] text-left active:scale-[0.985] ${
+      className={`yap-list-item flex h-[60px] w-full items-center gap-[12px] rounded-[14px] pl-[12px] pr-[6px] py-[8px] text-left active:opacity-80 ${
         active ? 'bg-[#181c29]' : 'bg-[#101012] hover:bg-[#1c1c1f]'
       }`}
     >
@@ -62,6 +64,7 @@ export function TrackRow({
           size={44}
           iconSize={20}
           rounded="rounded-[8px]"
+          lazy={lazyCover}
         />
       )}
 

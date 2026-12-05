@@ -15,6 +15,7 @@ import { SearchBar } from '@/components/SearchBar';
 import { Switch } from '@/components/Switch';
 import { TrackArtwork } from '@/components/TrackArtwork';
 import { TrackRow } from '@/components/TrackRow';
+import { VirtualList } from '@/components/VirtualList';
 import { useCollectionTracks, useCollections, useTrackPages } from '@/hooks/useLibrary';
 import { addTrackToQueue, playPlaylist, usePlayerStore } from '@/stores/playerStore';
 import { usePlaylistActionsStore } from '@/stores/playlistActionsStore';
@@ -226,12 +227,17 @@ function PlaylistDetailPage() {
           <p className="m-0 text-[14px] text-[#a1a1aa]">В плейлисте пока нет треков</p>
         </div>
       ) : (
-        <div className="flex flex-col gap-[6px]">
-          {filteredTracks.map((track, idx) => (
+        <VirtualList
+          items={filteredTracks}
+          rowHeight={60}
+          gap={6}
+          listClassName="flex flex-col gap-[6px]"
+          getKey={(track) => track.path}
+          renderItem={(track, idx) => (
             <TrackRow
-              key={track.path}
               track={track}
               active={currentTrackPath === track.path}
+              lazyCover={false}
               onClick={() => startTrack(track.id, idx)}
               rightSlot={
                 editMode ? (
@@ -273,8 +279,8 @@ function PlaylistDetailPage() {
                 ) : undefined
               }
             />
-          ))}
-        </div>
+          )}
+        />
       )}
 
       {addModalOpen && (

@@ -264,7 +264,7 @@ const applySnapshot = (snapshot: AudioSnapshot) => {
     refreshPrevTrack(prevMetadataPath);
   }
   const paused = previous?.playing && !snapshot.playing;
-  const checkpoint = snapshot.playing && Date.now() - lastSavedAt >= 5000;
+  const checkpoint = snapshot.playing && Date.now() - lastSavedAt >= 15000;
   if (snapshot.path && (changedTrack || paused || checkpoint)) {
     lastSavedAt = Date.now();
     void savePlayerState().catch((error) => console.warn('Could not save playback position', error));

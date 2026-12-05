@@ -24,6 +24,73 @@ export const Route = createFileRoute('/player')({
   component: PlayerPage,
 });
 
+function PlayerSeekBar({
+  trackPath,
+  fallbackDuration,
+}: {
+  trackPath: string | null;
+  fallbackDuration: number;
+}) {
+  const currentTime = usePlayerStore((s) => s.currentTime);
+  const duration = usePlayerStore((s) => s.duration);
+  const commitSeek = usePlayerStore((s) => s.commitSeek);
+  const [draggingTime, setDraggingTime] = useState<number | null>(null);
+  const draggingTimeRef = useRef<number | null>(null);
+
+  const totalDuration = duration || fallbackDuration;
+  const displayTime = draggingTime ?? currentTime;
+  const progress =
+    totalDuration > 0 ? Math.min(100, Math.max(0, (displayTime / totalDuration) * 100)) : 0;
+
+  const commitDragSeek = () => {
+    const target = draggingTimeRef.current;
+    draggingTimeRef.current = null;
+    setDraggingTime(null);
+    if (target !== null && trackPath) {
+      commitSeek(trackPath, target);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-[6px]">
+      <div className="relative flex h-[28px] items-center">
+        <div className="h-[6px] w-full overflow-hidden rounded-full bg-[#27272a]">
+          <div
+            className="h-full w-full origin-left rounded-full bg-[#2f4bbe]"
+            style={{ transform: `scaleX(${progress / 100})` }}
+          />
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={totalDuration || 1}
+          step={0.1}
+          value={displayTime}
+          aria-label="Позиция воспроизведения"
+          onInput={(e) => {
+            const pos = Number((e.target as HTMLInputElement).value);
+            draggingTimeRef.current = pos;
+            setDraggingTime(pos);
+          }}
+          onPointerUp={commitDragSeek}
+          onTouchEnd={commitDragSeek}
+          onPointerCancel={commitDragSeek}
+          onKeyUp={commitDragSeek}
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        />
+        <div
+          className="pointer-events-none absolute top-1/2 h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#fafafa]"
+          style={{ left: `${progress}%` }}
+        />
+      </div>
+      <div className="flex items-center justify-between text-[12px] text-[#a1a1aa]">
+        <span>{formatPlaybackTime(displayTime)}</span>
+        <span>{formatPlaybackTime(totalDuration)}</span>
+      </div>
+    </div>
+  );
+}
+
 function PlayerPage() {
   const navigate = useNavigate();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -33,8 +100,6 @@ function PlayerPage() {
   const prevTrack = usePlayerStore((s) => s.prevTrack);
   const prevTrackPath = usePlayerStore((s) => s.prevTrackPath);
   const playing = usePlayerStore((s) => s.playing);
-  const currentTime = usePlayerStore((s) => s.currentTime);
-  const duration = usePlayerStore((s) => s.duration);
   const shuffle = usePlayerStore((s) => s.shuffle);
   const repeat = usePlayerStore((s) => s.repeat);
   const setPlaying = usePlayerStore((s) => s.setPlaying);
@@ -42,15 +107,12 @@ function PlayerPage() {
   const playPrevious = usePlayerStore((s) => s.playPrevious);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   const cycleRepeat = usePlayerStore((s) => s.cycleRepeat);
-  const commitSeek = usePlayerStore((s) => s.commitSeek);
 
-  const [draggingTime, setDraggingTime] = useState<number | null>(null);
   const openMenu = useTrackActionsStore((s) => s.openMenu);
-  const draggingTimeRef = useRef<number | null>(null);
   const carouselRef = useRef<HTMLDivElement>(null);
-  const { coverSrc: coverUrl } = useTrackCover(currentTrackPath ?? undefined);
-  const { coverSrc: nextCoverUrl } = useTrackCover(nextTrackPath ?? undefined);
-  const { coverSrc: prevCoverUrl } = useTrackCover(prevTrackPath ?? undefined);
+  const { coverSrc: coverUrl } = useTrackCover(currentTrackPath ?? undefined, true, 720);
+  const { coverSrc: nextCoverUrl } = useTrackCover(nextTrackPath ?? undefined, true, 720);
+  const { coverSrc: prevCoverUrl } = useTrackCover(prevTrackPath ?? undefined, true, 720);
 
   const collapse = () => void navigate({ to: getLastLibraryPath(), replace: true });
   const { swipeProps, swipeStyle } = useSwipeDown({ onDismiss: collapse });
@@ -61,11 +123,6 @@ function PlayerPage() {
     canSwipeRight: Boolean(prevTrackPath || currentTrackPath),
     slideWidth: carouselRef.current?.clientWidth || 358,
   });
-
-  const totalDuration = duration || currentTrack?.duration || 0;
-  const displayTime = draggingTime ?? currentTime;
-  const progress =
-    totalDuration > 0 ? Math.min(100, Math.max(0, (displayTime / totalDuration) * 100)) : 0;
 
   const title = currentTrack?.name ?? currentTrackPath?.split(/[\\/]/).pop() ?? 'Ничего не играет';
   const artist =
@@ -85,15 +142,6 @@ function PlayerPage() {
       ? prevTrack.artists.join(', ')
       : artist;
   const showAdjacent = offsetX !== 0 || animating;
-
-  const commitDragSeek = () => {
-    const target = draggingTimeRef.current;
-    draggingTimeRef.current = null;
-    setDraggingTime(null);
-    if (target !== null && currentTrackPath) {
-      commitSeek(currentTrackPath, target);
-    }
-  };
 
   return (
     <main
@@ -211,45 +259,7 @@ function PlayerPage() {
         </div>
 
         <div className="flex flex-col gap-[14px]">
-
-        <div className="flex flex-col gap-[6px]">
-          <div className="relative flex h-[28px] items-center">
-            <div className="h-[6px] w-full overflow-hidden rounded-full bg-[#27272a]">
-              <div
-                className={`h-full w-full origin-left rounded-full bg-[#2f4bbe] ${
-                  draggingTime === null ? 'transition-transform duration-150 ease-out' : ''
-                }`}
-                style={{ transform: `scaleX(${progress / 100})` }}
-              />
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={totalDuration || 1}
-              step={0.1}
-              value={displayTime}
-              aria-label="Позиция воспроизведения"
-              onInput={(e) => {
-                const pos = Number((e.target as HTMLInputElement).value);
-                draggingTimeRef.current = pos;
-                setDraggingTime(pos);
-              }}
-              onPointerUp={commitDragSeek}
-              onTouchEnd={commitDragSeek}
-              onPointerCancel={commitDragSeek}
-              onKeyUp={commitDragSeek}
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-            />
-            <div
-              className="pointer-events-none absolute top-1/2 h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#fafafa] shadow-md"
-              style={{ left: `${progress}%` }}
-            />
-          </div>
-          <div className="flex items-center justify-between text-[12px] text-[#a1a1aa]">
-            <span>{formatPlaybackTime(displayTime)}</span>
-            <span>{formatPlaybackTime(totalDuration)}</span>
-          </div>
-        </div>
+        <PlayerSeekBar trackPath={currentTrackPath} fallbackDuration={currentTrack?.duration || 0} />
 
         <div className="flex items-center justify-between px-[6px] pt-[2px]">
           <button

@@ -1,6 +1,8 @@
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
+
+use image::{codecs::jpeg::JpegEncoder, ImageReader};
 
 use lofty::{config::ParseOptions, file::TaggedFileExt, picture::PictureType, probe::Probe};
 
@@ -264,6 +266,52 @@ pub fn extract_cover_from_mp3(path: &Path) -> Option<(Vec<u8>, String)> {
     }
 
     None
+}
+
+pub fn thumbnail_cache_file(cache_dir: &Path, key: &str, max_dim: u32) -> PathBuf {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let mut hasher = DefaultHasher::new();
+    key.hash(&mut hasher);
+    let hash = hasher.finish();
+    cache_dir.join(format!("{hash:x}_s{max_dim}.thumb"))
+}
+
+pub fn read_cached_thumbnail(cache_file: &Path, source: &Path) -> Option<Vec<u8>> {
+    let thumb_mtime = fs::metadata(cache_file).ok()?.modified().ok()?;
+    let source_mtime = fs::metadata(source).ok()?.modified().ok()?;
+    if thumb_mtime < source_mtime {
+        return None;
+    }
+    let bytes = fs::read(cache_file).ok()?;
+    (!bytes.is_empty()).then_some(bytes)
+}
+
+pub fn downscale_cover(raw: &[u8], max_dim: u32) -> Option<Vec<u8>> {
+    let reader = ImageReader::new(Cursor::new(raw))
+        .with_guessed_format()
+        .ok()?;
+    let img = reader.decode().ok()?;
+    if img.width() <= max_dim && img.height() <= max_dim && raw.len() <= 64 * 1024 {
+        return None;
+    }
+    let resized = img.thumbnail(max_dim, max_dim).to_rgb8();
+    let mut encoded = Vec::with_capacity(8 * 1024);
+    JpegEncoder::new_with_quality(&mut encoded, 82)
+        .encode_image(&resized)
+        .ok()?;
+    (!encoded.is_empty()).then_some(encoded)
+}
+
+pub fn write_cached_thumbnail(cache_file: &Path, bytes: &[u8]) {
+    if let Some(parent) = cache_file
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+    {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(cache_file, bytes);
 }
 
 pub(crate) fn folder_cover(track: &Path) -> Option<Vec<u8>> {

@@ -19,11 +19,13 @@ use std::{
 };
 
 use rand::{seq::SliceRandom, Rng};
+#[cfg(target_os = "android")]
+use rodio::cpal::BufferSize;
 use rodio::{
-    cpal::BufferSize, mixer::Mixer, ChannelCount, DeviceSinkBuilder, MixerDeviceSink, Player,
-    Sample, SampleRate, Source,
+    mixer::Mixer, ChannelCount, DeviceSinkBuilder, MixerDeviceSink, Player, Sample, SampleRate,
+    Source,
 };
-use rtrb::{Consumer, Producer, RingBuffer};
+use rtrb::{Consumer, RingBuffer};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tempfile::TempPath;
@@ -36,7 +38,8 @@ use transitions::{
     Envelopes, FrameMix, Mode as TransitionMode, TransitionPreview, TransitionSettings, Transitions,
 };
 
-const TICK: Duration = Duration::from_millis(10);
+const TICK: Duration = Duration::from_millis(20);
+const IDLE_TICK: Duration = Duration::from_millis(120);
 const REPORT: Duration = Duration::from_millis(250);
 const PREVIOUS_RESTART_POSITION: f64 = 5.0;
 
@@ -412,54 +415,128 @@ impl Source for BufferedAudio {
 
 struct Playback {
     player: Player,
-    decoder: Box<dyn Source + Send>,
-    samples: Producer<Sample>,
     ended: Arc<AtomicBool>,
     consumed: Arc<AtomicU64>,
     envelopes: Arc<Envelopes>,
     rate: SampleRate,
-    channels: ChannelCount,
     anchor: f64,
+    stop: Arc<AtomicBool>,
+    feeder: Option<thread::JoinHandle<()>>,
+}
+
+impl Drop for Playback {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(handle) = self.feeder.take() {
+            handle.thread().unpark();
+            let _ = handle.join();
+        }
+    }
 }
 
 impl Playback {
     fn connect(mixer: &Mixer, ready: DecoderReady) -> Result<Self, String> {
         let DecoderReady {
-            decoder, position, ..
+            mut decoder,
+            position,
+            ..
         } = ready;
         let rate = decoder.sample_rate();
         let channels = decoder.channels();
         if rate.get() > 768_000 || channels.get() > 32 {
             return Err("Параметры аудио не поддерживаются".into());
         }
-        let capacity = ((rate.get() as usize / 10).max(1)) * usize::from(channels.get());
-        let (samples, consumer) = RingBuffer::new(capacity);
+        let channel_count = usize::from(channels.get());
+        // Buffer ~1.5 seconds of PCM so slow disk/GC/UI stalls never starve playback.
+        let capacity = ((rate.get() as usize * 3 / 2).max(8192)) * channel_count;
+        let (mut samples, consumer) = RingBuffer::new(capacity);
         let ended = Arc::new(AtomicBool::new(false));
         let consumed = Arc::new(AtomicU64::new(0));
         let envelopes = Arc::new(Envelopes::default());
         let (player, output) = Player::new();
         player.pause();
 
-        let mut playback = Self {
-            player,
-            decoder,
-            samples,
-            ended: Arc::clone(&ended),
-            consumed: Arc::clone(&consumed),
-            envelopes: Arc::clone(&envelopes),
-            anchor: position,
-            rate,
-            channels,
-        };
-        playback.fill();
-        if playback.samples.slots() == capacity {
+        let prefill_frames = (rate.get() as usize / 4).max(1024);
+        let mut prefilled_any = false;
+        'prefill: for _ in 0..prefill_frames {
+            for _ in 0..channel_count {
+                let Some(sample) = decoder.next() else {
+                    ended.store(true, std::sync::atomic::Ordering::Release);
+                    break 'prefill;
+                };
+                if samples.push(sample).is_err() {
+                    break 'prefill;
+                }
+                prefilled_any = true;
+            }
+        }
+        if !prefilled_any {
             return Err("Нет аудиоданных в выбранной позиции".into());
         }
 
-        playback.player.append(BufferedAudio {
-            samples: consumer,
+        let stop = Arc::new(AtomicBool::new(false));
+        let feeder = if !ended.load(Relaxed) {
+            let ended_flag = Arc::clone(&ended);
+            let stop_flag = Arc::clone(&stop);
+            Some(
+                thread::Builder::new()
+                    .name("yap-decoder".into())
+                    .spawn(move || {
+                        #[cfg(target_os = "android")]
+                        unsafe {
+                            libc::setpriority(libc::PRIO_PROCESS, 0, -10);
+                        }
+                        let wake_threshold = capacity / 4;
+                        while !stop_flag.load(std::sync::atomic::Ordering::Acquire) {
+                            let free_frames = samples.slots() / channel_count;
+                            if free_frames == 0 {
+                                thread::park_timeout(Duration::from_millis(20));
+                                continue;
+                            }
+                            let batch = free_frames.min(4096);
+                            let mut hit_eof = false;
+                            'fill: for _ in 0..batch {
+                                for _ in 0..channel_count {
+                                    let Some(sample) = decoder.next() else {
+                                        ended_flag
+                                            .store(true, std::sync::atomic::Ordering::Release);
+                                        hit_eof = true;
+                                        break 'fill;
+                                    };
+                                    if samples.push(sample).is_err() {
+                                        break 'fill;
+                                    }
+                                }
+                            }
+                            if hit_eof {
+                                break;
+                            }
+                            if samples.slots() < wake_threshold {
+                                thread::park_timeout(Duration::from_millis(16));
+                            }
+                        }
+                    })
+                    .map_err(|_| "Не удалось запустить декодер аудио")?,
+            )
+        } else {
+            None
+        };
+
+        let playback = Self {
+            player,
             ended,
             consumed,
+            envelopes: Arc::clone(&envelopes),
+            anchor: position,
+            rate,
+            stop,
+            feeder,
+        };
+
+        playback.player.append(BufferedAudio {
+            samples: consumer,
+            ended: Arc::clone(&playback.ended),
+            consumed: Arc::clone(&playback.consumed),
             rate,
             channels,
             channel: 0,
@@ -473,24 +550,7 @@ impl Playback {
         Ok(playback)
     }
 
-    fn fill(&mut self) {
-        if self.ended.load(Relaxed) {
-            return;
-        }
-        let channels = usize::from(self.channels.get());
-        let frames = self.samples.slots() / channels;
-        for _ in 0..frames {
-            for _ in 0..channels {
-                let Some(sample) = self.decoder.next() else {
-                    self.ended.store(true, std::sync::atomic::Ordering::Release);
-                    return;
-                };
-                if self.samples.push(sample).is_err() {
-                    return;
-                }
-            }
-        }
-    }
+    fn fill(&mut self) {}
 
     fn position(&self) -> f64 {
         self.anchor + self.consumed.load(Relaxed) as f64 / f64::from(self.rate.get())
@@ -880,10 +940,14 @@ impl Engine {
             self.output = Some(
                 DeviceSinkBuilder::from_default_device()
                     .and_then(|builder| {
-                        builder
-                            .with_buffer_size(BufferSize::Default)
-                            .with_error_callback(move |_| failed.store(true, Relaxed))
-                            .open_stream()
+                        let builder = builder.with_error_callback(move |error| {
+                            if error.kind() != rodio::cpal::ErrorKind::Xrun {
+                                failed.store(true, Relaxed);
+                            }
+                        });
+                        #[cfg(target_os = "android")]
+                        let builder = builder.with_buffer_size(BufferSize::Fixed(4096));
+                        builder.open_stream()
                     })
                     .map_err(|error| {
                         eprintln!("Audio output: {error}");
@@ -1383,7 +1447,8 @@ impl AudioEngine {
                 #[cfg(target_os = "windows")]
                 let mut taskbar_state = taskbar::State::default();
                 loop {
-                    let request = match rx.recv_timeout(TICK) {
+                    let wait = if engine.is_playing() { TICK } else { IDLE_TICK };
+                    let request = match rx.recv_timeout(wait) {
                         Ok(request) => Some(request),
                         Err(mpsc::RecvTimeoutError::Timeout) => None,
                         Err(mpsc::RecvTimeoutError::Disconnected) => break,

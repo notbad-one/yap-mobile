@@ -27,10 +27,11 @@ export function TrackArtwork({
 }: TrackArtworkProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const revision = useCatalogRevision((s) => s.revision);
-  const alreadyCached = hasCachedTrackCover(path ?? undefined, revision);
-  const visible = useIntersection(containerRef, '220px');
+  const maxSize = size <= 96 ? 160 : size <= 200 ? 360 : 720;
+  const alreadyCached = hasCachedTrackCover(path ?? undefined, revision, maxSize);
+  const visible = useIntersection(lazy && !alreadyCached ? containerRef : { current: null }, '220px');
   const shouldLoad = Boolean(path) && (!lazy || alreadyCached || visible);
-  const { coverSrc: coverUrl } = useTrackCover(path ?? undefined, shouldLoad);
+  const { coverSrc: coverUrl } = useTrackCover(path ?? undefined, shouldLoad, maxSize);
 
   const IconComponent =
     kind === 'album'
