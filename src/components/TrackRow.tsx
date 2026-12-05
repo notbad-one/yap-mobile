@@ -12,6 +12,7 @@ type TrackRowProps = {
   onClick: () => void;
   rightSlot?: preact.ComponentChildren;
   hideMenu?: boolean;
+  disableContextMenu?: boolean;
   lazyCover?: boolean;
 };
 
@@ -23,6 +24,7 @@ export function TrackRow({
   onClick,
   rightSlot,
   hideMenu = false,
+  disableContextMenu = false,
   lazyCover = true,
 }: TrackRowProps) {
   const openMenu = useTrackActionsStore((s) => s.openMenu);
@@ -37,7 +39,9 @@ export function TrackRow({
       onClick={onClick}
       onContextMenu={(e) => {
         e.preventDefault();
-        openMenu(track);
+        if (!disableContextMenu) {
+          openMenu(track);
+        }
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {

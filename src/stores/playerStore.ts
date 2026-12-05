@@ -75,6 +75,7 @@ type AudioAction =
   | { type: 'append'; track: AudioTrackPayload }
   | { type: 'jump'; index: number; generation: number }
   | { type: 'move'; from: number; to: number; generation: number }
+  | { type: 'remove'; index: number; generation: number }
   | { type: 'configure'; volume: number; normalization: VolumeNormalizationLevel | 'off'; restartOnPrevious: boolean }
   | { type: 'configureTransitions'; settings: NativeTransitionSettings }
   | { type: 'queue'; tracks: AudioTrackPayload[]; index: number; position: number; playing: boolean }
@@ -96,6 +97,7 @@ type PlayerState = {
   cycleRepeat: () => void;
   jumpToQueueItem: (index: number, generation: number) => void;
   moveQueueItem: (from: number, to: number, generation: number) => void;
+  removeQueueItem: (index: number, generation: number) => void;
   volume: number;
   currentTrack: Track | null;
   currentTrackPath: string | null;
@@ -510,6 +512,8 @@ export const usePlayerStore = create<PlayerState>((_set, get) => {
   jumpToQueueItem: (index, generation) => (isTauri() ? dispatch({ type: 'jump', index, generation }) : webAudio.jump(index)),
   moveQueueItem: (from, to, generation) =>
     isTauri() ? dispatch({ type: 'move', from, to, generation }) : webAudio.move(from, to),
+  removeQueueItem: (index, generation) =>
+    isTauri() ? dispatch({ type: 'remove', index, generation }) : webAudio.remove(index),
   volume: 1.0,
   currentTrack: null,
   currentTrackPath: null,

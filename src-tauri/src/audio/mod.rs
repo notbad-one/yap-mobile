@@ -238,6 +238,10 @@ pub enum Action {
         to: usize,
         generation: u64,
     },
+    Remove {
+        index: usize,
+        generation: u64,
+    },
     Append {
         track: Track,
     },
@@ -1120,6 +1124,25 @@ impl Engine {
                     self.queue_changed();
                 }
             }
+            Action::Remove { index, generation } => {
+                if generation == self.snapshot.queue_generation
+                    && index > self.index
+                    && index < self.order.len()
+                {
+                    let slot = self.order.remove(index);
+                    if slot < self.source_len {
+                        self.source_len = self.source_len.saturating_sub(1);
+                    }
+                    self.queue.remove(slot);
+                    for entry in &mut self.order {
+                        if *entry > slot {
+                            *entry -= 1;
+                        }
+                    }
+                    self.transitions.prepared = None;
+                    self.queue_changed();
+                }
+            }
             Action::Append { track } => {
                 if let Err(error) = library_track_path(&track.path, &self.roots) {
                     self.snapshot.error = Some(error.into());
@@ -1784,5 +1807,20 @@ mod queue_tests {
         engine.apply(Action::CycleRepeat);
         engine.apply(Action::CycleRepeat);
         assert_eq!(engine.next_queue_track(), Some(0));
+    }
+
+    #[test]
+    fn removing_a_queue_item_updates_order_and_generation() {
+        let mut engine = Engine::new(Arc::default());
+        engine.set_queue(tracks(), 0, false);
+        let generation = engine.snapshot.queue_generation;
+
+        engine.apply(Action::Remove { index: 1, generation });
+
+        assert_eq!(engine.order.len(), 3);
+        assert_eq!(engine.queue[engine.order[0]].path, "a");
+        assert_eq!(engine.queue[engine.order[1]].path, "c");
+        assert_eq!(engine.queue[engine.order[2]].path, "d");
+        assert!(engine.snapshot.queue_generation > generation);
     }
 }

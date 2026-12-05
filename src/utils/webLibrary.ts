@@ -401,6 +401,14 @@ class WebAudioEngine {
     }
   }
 
+  remove(index: number) {
+    if (index > this.index && index < this.queue.length) {
+      this.queue.splice(index, 1);
+      this.generation++;
+      this.emit();
+    }
+  }
+
   toggleShuffle() {
     this.shuffle = !this.shuffle;
     const current = this.queue[this.index];
