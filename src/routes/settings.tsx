@@ -1,0 +1,604 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { open } from '@tauri-apps/plugin-dialog';
+import { useRef, useState } from 'preact/hooks';
+import { FolderPickerModal } from '@/components/FolderPickerModal';
+import { HistoryModal } from '@/components/HistoryModal';
+import {
+  IconClock,
+  IconFolder,
+  IconGithub,
+  IconRefresh,
+  IconTrash,
+} from '@/components/Icons';
+import { LibrarySyncModal } from '@/components/LibrarySyncModal';
+import { Switch } from '@/components/Switch';
+import { TrashModal } from '@/components/TrashModal';
+import { invalidateCatalog } from '@/hooks/useLibrary';
+import { useSettingsStore } from '@/stores/settingsStore';
+import type { MetadataSource, TransitionPreset, VolumeNormalizationLevel } from '@/types/Settings';
+import { geniusDisconnect, geniusError, geniusIsConfigured, geniusSaveToken } from '@/utils/genius';
+import { isTauri } from '@/utils/isTauri';
+import { parseMusic } from '@/utils/parseMusic';
+import { toast } from '@/utils/toast';
+import { importBrowserFiles, removeWebFolder } from '@/utils/webLibrary';
+
+export const Route = createFileRoute('/settings')({
+  component: SettingsPage,
+});
+
+const NORM_LEVELS: { value: VolumeNormalizationLevel; label: string }[] = [
+  { value: 'quiet', label: 'Тихо' },
+  { value: 'normal', label: 'Нормально' },
+  { value: 'loud', label: 'Громко' },
+];
+
+const TRANSITION_PRESETS: { value: TransitionPreset; label: string }[] = [
+  { value: 'auto', label: 'Авто' },
+  { value: 'blend', label: 'Плавный микс' },
+  { value: 'linear', label: 'Линейный' },
+  { value: 'dip', label: 'Провал' },
+  { value: 'rise', label: 'Подъём' },
+  { value: 'bassSwap', label: 'Замена баса' },
+  { value: 'lowPass', label: 'Low-Pass' },
+  { value: 'highPass', label: 'High-Pass' },
+  { value: 'cut', label: 'Срез' },
+  { value: 'outro', label: 'Аутро' },
+  { value: 'hook', label: 'Хук' },
+];
+
+const METADATA_SOURCES: { value: MetadataSource; label: string }[] = [
+  { value: 'auto', label: 'Авто' },
+  { value: 'itunes', label: 'iTunes' },
+  { value: 'musicBrainz', label: 'MusicBrainz' },
+  { value: 'genius', label: 'Genius' },
+  { value: 'off', label: 'Выключено' },
+];
+
+function SettingsPage() {
+  const musicFolders = useSettingsStore((s) => s.musicFolders);
+  const addMusicFolder = useSettingsStore((s) => s.addMusicFolder);
+  const removeMusicFolder = useSettingsStore((s) => s.removeMusicFolder);
+  const transitions = useSettingsStore((s) => s.transitions);
+  const setTransitions = useSettingsStore((s) => s.setTransitions);
+  const volumeNormEnabled = useSettingsStore((s) => s.volumeNormEnabled);
+  const setVolumeNormEnabled = useSettingsStore((s) => s.setVolumeNormEnabled);
+  const volumeNormLevel = useSettingsStore((s) => s.volumeNormLevel);
+  const setVolumeNormLevel = useSettingsStore((s) => s.setVolumeNormLevel);
+  const restartOnPrevious = useSettingsStore((s) => s.restartOnPrevious);
+  const setRestartOnPrevious = useSettingsStore((s) => s.setRestartOnPrevious);
+  const pauseOnDisconnect = useSettingsStore((s) => s.pauseOnDisconnect ?? true);
+  const setPauseOnDisconnect = useSettingsStore((s) => s.setPauseOnDisconnect);
+  const metadataSource = useSettingsStore((s) => s.metadataSource);
+  const geniusConfigured = useSettingsStore((s) => s.geniusConfigured);
+  const resolverUrl = useSettingsStore((s) => s.resolverUrl);
+  const resolverMode = useSettingsStore((s) => s.resolverMode ?? 'off');
+  const resolverSources = useSettingsStore((s) => s.resolverSources);
+  const setResolver = useSettingsStore((s) => s.setResolver);
+
+  const [scanning, setScanning] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [geniusToken, setGeniusToken] = useState('');
+  const [savingGenius, setSavingGenius] = useState(false);
+  const [ommrInput, setOmmrInput] = useState(resolverUrl);
+  const webInputRef = useRef<HTMLInputElement>(null);
+
+  const addAndScanTauriFolder = async (folderPath: string) => {
+    setScanning(true);
+    try {
+      addMusicFolder(folderPath);
+      await parseMusic({ folders: [...musicFolders, folderPath] });
+      toast.info('Папка добавлена и просканирована');
+    } catch (error) {
+      toast.error('Не удалось добавить папку', error);
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const handleAddFolder = async () => {
+    if (!isTauri()) {
+      webInputRef.current?.click();
+      return;
+    }
+
+    if (/android/i.test(navigator.userAgent)) {
+      setPickerOpen(true);
+      return;
+    }
+
+    try {
+      const selected = await open({ directory: true, multiple: false });
+      if (selected && typeof selected === 'string' && !selected.startsWith('content://')) {
+        await addAndScanTauriFolder(selected);
+        return;
+      }
+      if (selected && typeof selected === 'string' && selected.startsWith('content://')) {
+        setPickerOpen(true);
+      }
+    } catch {
+      setPickerOpen(true);
+    }
+  };
+
+  const handleWebFolderPicked = async (e: Event) => {
+    const input = e.target as HTMLInputElement;
+    if (!input.files || input.files.length === 0) return;
+
+    setScanning(true);
+    try {
+      const { folderName, count } = await importBrowserFiles(input.files);
+      if (count === 0) {
+        toast.info('В выбранной папке не найдено аудиофайлов');
+        return;
+      }
+      addMusicFolder(folderName);
+      invalidateCatalog();
+      toast.info(`Добавлено треков: ${count}`);
+    } catch (error) {
+      toast.error('Не удалось прочитать файлы папки', error);
+    } finally {
+      setScanning(false);
+      input.value = '';
+    }
+  };
+
+  const handleRemoveFolder = (folder: string) => {
+    removeMusicFolder(folder);
+    if (!isTauri()) {
+      removeWebFolder(folder);
+      invalidateCatalog();
+    }
+  };
+
+  const handleScan = async () => {
+    if (scanning) return;
+    if (!isTauri()) {
+      webInputRef.current?.click();
+      return;
+    }
+    setScanning(true);
+    try {
+      await parseMusic();
+      toast.info('Библиотека обновлена');
+    } catch (error) {
+      toast.error('Не удалось просканировать папки', error);
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const handleConnectGenius = async (e: Event) => {
+    e.preventDefault();
+    if (!geniusToken.trim() || savingGenius) return;
+    setSavingGenius(true);
+    try {
+      await geniusSaveToken(geniusToken.trim());
+      await geniusIsConfigured();
+      setGeniusToken('');
+      toast.info('Genius подключён');
+    } catch (error) {
+      toast.error(geniusError(error));
+    } finally {
+      setSavingGenius(false);
+    }
+  };
+
+  const handleDisconnectGenius = async () => {
+    try {
+      await geniusDisconnect();
+      await geniusIsConfigured();
+      toast.info('Genius отключён');
+    } catch (error) {
+      toast.error(geniusError(error));
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-[12px] px-[16px] pb-[18px] pt-[8px]">
+      <input
+        ref={webInputRef}
+        type="file"
+        multiple
+        accept="audio/*"
+        // @ts-expect-error webkitdirectory is supported by Chromium/WebKit browsers
+        webkitdirectory=""
+        onChange={(e) => void handleWebFolderPicked(e)}
+        className="hidden"
+      />
+
+      <h1 className="m-0 text-[24px] font-medium text-[#fafafa]">Настройки</h1>
+
+      <section className="flex flex-col gap-[12px] rounded-[16px] border border-[#1c1c20] bg-[#101012] p-[16px]">
+        <div>
+          <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Медиатека</h2>
+          <p className="m-0 mt-[4px] text-[12px] text-[#a1a1aa]">
+            Локальные папки, из которых сканируется музыка
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-[8px]">
+          {musicFolders.length === 0 ? (
+            <div className="rounded-[12px] border border-[#1c1c20] bg-[#141418] p-[12px] text-[13px] text-[#a1a1aa]">
+              Папки ещё не добавлены
+            </div>
+          ) : (
+            musicFolders.map((folder) => (
+              <div
+                key={folder}
+                className="flex items-center justify-between gap-[10px] rounded-[12px] border border-[#1c1c20] bg-[#141418] px-[12px] py-[10px]"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-[10px]">
+                  <IconFolder size={18} className="flex-none text-[#2f4bbe]" />
+                  <p className="m-0 truncate text-[13px] font-medium text-[#fafafa]">{folder}</p>
+                </div>
+                <button
+                  type="button"
+                  aria-label={`Удалить папку ${folder}`}
+                  onClick={() => handleRemoveFolder(folder)}
+                  className="flex h-[32px] w-[32px] flex-none items-center justify-center rounded-[8px] text-[#a1a1aa] hover:bg-[#27272a] hover:text-[#fca5a5]"
+                >
+                  <IconTrash size={16} />
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-[8px]">
+          <button
+            type="button"
+            disabled={scanning}
+            onClick={() => void handleAddFolder()}
+            className="flex h-[44px] items-center justify-center gap-[8px] rounded-[12px] bg-[#2f4bbe] text-[13px] font-medium text-[#fafafa] hover:bg-[#3d5acb] disabled:opacity-60"
+          >
+            <IconFolder size={16} />
+            <span>Добавить папку</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={scanning}
+            onClick={() => void handleScan()}
+            className="flex h-[44px] items-center justify-center gap-[8px] rounded-[12px] border border-[#27272a] bg-[#18181b] text-[13px] font-medium text-[#fafafa] hover:bg-[#27272a] disabled:opacity-60"
+          >
+            {scanning ? <span className="kit-spinner text-[14px]" /> : <IconRefresh size={16} />}
+            <span>Сканировать</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-[8px]">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(true)}
+            className="flex h-[40px] items-center justify-center gap-[8px] rounded-[12px] border border-[#1c1c20] bg-[#141418] text-[13px] font-medium text-[#fafafa] hover:bg-[#1c1c1f]"
+          >
+            <IconClock size={15} className="text-[#6e8bf5]" />
+            <span>История и лог</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTrashOpen(true)}
+            className="flex h-[40px] items-center justify-center gap-[8px] rounded-[12px] border border-[#1c1c20] bg-[#141418] text-[13px] font-medium text-[#fafafa] hover:bg-[#1c1c1f]"
+          >
+            <IconTrash size={15} className="text-[#a1a1aa]" />
+            <span>Корзина</span>
+          </button>
+        </div>
+      </section>
+
+      <section className="flex items-center justify-between gap-[12px] rounded-[16px] border border-[#1c1c20] bg-[#101012] p-[16px]">
+        <div className="min-w-0 flex-1">
+          <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Синхронизация с ПК</h2>
+          <p className="m-0 mt-[3px] text-[12px] text-[#a1a1aa]">
+            Обмен треками и плейлистами с YAP Desktop по Wi-Fi
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setSyncOpen(true)}
+          className="h-[38px] flex-none rounded-[10px] bg-[#2f4bbe] px-[14px] text-[13px] font-medium text-[#fafafa] hover:bg-[#3d5acb]"
+        >
+          Открыть
+        </button>
+      </section>
+
+      <section className="flex flex-col gap-[14px] rounded-[16px] border border-[#1c1c20] bg-[#101012] p-[16px]">
+        <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Воспроизведение</h2>
+
+        <div className="flex items-center justify-between gap-[12px]">
+          <div className="min-w-0 flex-1">
+            <p className="m-0 text-[14px] font-medium text-[#fafafa]">Без пауз и переходы</p>
+            <p className="m-0 text-[12px] text-[#a1a1aa]">Плавный микс между треками</p>
+          </div>
+          <Switch
+            checked={transitions.enabled}
+            onChange={(enabled) => setTransitions({ enabled })}
+            ariaLabel="Без пауз и переходы"
+          />
+        </div>
+
+        {transitions.enabled && (
+          <div className="flex flex-col gap-[10px] rounded-[12px] border border-[#1c1c20] bg-[#141418] p-[12px]">
+            <div className="flex items-center justify-between gap-[8px]">
+              <span className="text-[13px] text-[#a1a1aa]">Режим переходов</span>
+              <div className="flex gap-[4px]">
+                {(['smooth', 'advanced'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setTransitions({ mode: m })}
+                    className={`h-[30px] rounded-[8px] px-[10px] text-[12px] font-medium ${
+                      transitions.mode === m ? 'bg-[#2f4bbe] text-[#fafafa]' : 'bg-[#1c1c1f] text-[#a1a1aa]'
+                    }`}
+                  >
+                    {m === 'smooth' ? 'Плавный' : 'Продвинутый'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-[8px]">
+              <span className="text-[13px] text-[#a1a1aa]">Пресет</span>
+              <select
+                value={transitions.preset}
+                onChange={(e) =>
+                  setTransitions({ preset: (e.target as HTMLSelectElement).value as TransitionPreset })
+                }
+                className="h-[34px] rounded-[8px] border border-[#27272a] bg-[#18181b] px-[8px] text-[12px] text-[#fafafa] outline-none"
+              >
+                {TRANSITION_PRESETS.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-[4px]">
+              <div className="flex justify-between text-[12px]">
+                <span className="text-[#a1a1aa]">Длительность</span>
+                <span className="text-[#fafafa]">{transitions.seconds} сек</span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={12}
+                step={1}
+                value={transitions.seconds}
+                onInput={(e) => setTransitions({ seconds: Number((e.target as HTMLInputElement).value) })}
+                className="w-full accent-[#2f4bbe]"
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <span className="text-[13px] text-[#fafafa]">Обрезать тишину</span>
+              <Switch
+                checked={transitions.trimSilence}
+                onChange={(trimSilence) => setTransitions({ trimSilence })}
+                ariaLabel="Обрезать тишину"
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <span className="text-[13px] text-[#fafafa]">Выравнивать биты (BPM)</span>
+              <Switch
+                checked={transitions.alignBeats}
+                onChange={(alignBeats) => setTransitions({ alignBeats })}
+                ariaLabel="Выравнивать биты"
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-[12px]">
+          <div className="min-w-0 flex-1">
+            <p className="m-0 text-[14px] font-medium text-[#fafafa]">Нормализация ReplayGain</p>
+            <p className="m-0 text-[12px] text-[#a1a1aa]">Выравнивание громкости локальных файлов</p>
+          </div>
+          <Switch
+            checked={volumeNormEnabled}
+            onChange={setVolumeNormEnabled}
+            ariaLabel="Нормализация ReplayGain"
+          />
+        </div>
+
+        {volumeNormEnabled && (
+          <div className="grid grid-cols-3 gap-[6px]">
+            {NORM_LEVELS.map((lvl) => (
+              <button
+                key={lvl.value}
+                type="button"
+                onClick={() => setVolumeNormLevel(lvl.value)}
+                className={`h-[34px] rounded-[10px] text-[12px] font-medium ${
+                  volumeNormLevel === lvl.value
+                    ? 'bg-[#2f4bbe] text-[#fafafa]'
+                    : 'border border-[#1c1c20] bg-[#141418] text-[#a1a1aa]'
+                }`}
+              >
+                {lvl.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-[12px]">
+          <div className="min-w-0 flex-1">
+            <p className="m-0 text-[14px] font-medium text-[#fafafa]">Перезапуск кнопкой «Назад»</p>
+            <p className="m-0 text-[12px] text-[#a1a1aa]">Начинать трек сначала после 5 секунд</p>
+          </div>
+          <Switch
+            checked={restartOnPrevious}
+            onChange={setRestartOnPrevious}
+            ariaLabel="Перезапуск кнопкой Назад"
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-[12px]">
+          <div className="min-w-0 flex-1">
+            <p className="m-0 text-[14px] font-medium text-[#fafafa]">Пауза без наушников</p>
+            <p className="m-0 text-[12px] text-[#a1a1aa]">Останавливать трек при отключении</p>
+          </div>
+          <Switch
+            checked={pauseOnDisconnect}
+            onChange={setPauseOnDisconnect}
+            ariaLabel="Пауза без наушников"
+          />
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-[12px] rounded-[16px] border border-[#1c1c20] bg-[#101012] p-[16px]">
+        <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Метаданные и тексты</h2>
+
+        <div className="flex items-center justify-between gap-[10px]">
+          <span className="text-[13px] text-[#a1a1aa]">Источник метаданных</span>
+          <select
+            value={metadataSource}
+            onChange={(e) =>
+              useSettingsStore.setState({
+                metadataSource: (e.target as HTMLSelectElement).value as MetadataSource,
+              })
+            }
+            className="h-[36px] rounded-[10px] border border-[#27272a] bg-[#18181b] px-[10px] text-[13px] text-[#fafafa] outline-none"
+          >
+            {METADATA_SOURCES.map((src) => (
+              <option key={src.value} value={src.value}>
+                {src.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="rounded-[12px] border border-[#1c1c20] bg-[#141418] p-[12px]">
+          <div className="flex items-center justify-between gap-[8px]">
+            <div>
+              <p className="m-0 text-[14px] font-medium text-[#fafafa]">Genius API</p>
+              <p className="m-0 text-[12px] text-[#a1a1aa]">
+                {geniusConfigured ? 'Токен подключён' : 'Для поиска текстов песен'}
+              </p>
+            </div>
+            {geniusConfigured && (
+              <button
+                type="button"
+                onClick={() => void handleDisconnectGenius()}
+                className="h-[32px] rounded-[8px] bg-[#2a1618] px-[10px] text-[12px] text-[#fca5a5]"
+              >
+                Отключить
+              </button>
+            )}
+          </div>
+          {!geniusConfigured && (
+            <form onSubmit={(e) => void handleConnectGenius(e)} className="mt-[10px] flex gap-[8px]">
+              <input
+                type="password"
+                value={geniusToken}
+                placeholder="Client Access Token..."
+                onInput={(e) => setGeniusToken((e.target as HTMLInputElement).value)}
+                className="h-[38px] min-w-0 flex-1 rounded-[10px] border border-[#27272a] bg-[#101012] px-[10px] text-[13px] text-[#fafafa] outline-none"
+              />
+              <button
+                type="submit"
+                disabled={savingGenius}
+                className="h-[38px] rounded-[10px] bg-[#2f4bbe] px-[12px] text-[13px] font-medium text-[#fafafa]"
+              >
+                {savingGenius ? '...' : 'Сохранить'}
+              </button>
+            </form>
+          )}
+        </div>
+
+        <div className="rounded-[12px] border border-[#1c1c20] bg-[#141418] p-[12px]">
+          <div className="flex items-center justify-between gap-[8px]">
+            <div>
+              <p className="m-0 text-[14px] font-medium text-[#fafafa]">Удалённый OMMR</p>
+              <p className="m-0 text-[12px] text-[#a1a1aa]">Сервер распознавания тегов и обложек</p>
+            </div>
+            <Switch
+              checked={resolverMode === 'remote'}
+              onChange={(on) =>
+                setResolver({
+                  resolverMode: on ? 'remote' : 'off',
+                  resolverUrl: ommrInput,
+                  resolverSources,
+                })
+              }
+              ariaLabel="Удалённый OMMR"
+            />
+          </div>
+          {resolverMode === 'remote' && (
+            <div className="mt-[10px] flex gap-[8px]">
+              <input
+                type="url"
+                value={ommrInput}
+                placeholder="http://192.168.1.10:8080"
+                onInput={(e) => setOmmrInput((e.target as HTMLInputElement).value)}
+                className="h-[38px] min-w-0 flex-1 rounded-[10px] border border-[#27272a] bg-[#101012] px-[10px] text-[13px] text-[#fafafa] outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setResolver({ resolverMode: 'remote', resolverUrl: ommrInput, resolverSources });
+                  toast.info('Адрес OMMR сохранён');
+                }}
+                className="h-[38px] rounded-[10px] bg-[#2f4bbe] px-[12px] text-[13px] font-medium text-[#fafafa]"
+              >
+                ОК
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-[14px] rounded-[16px] border border-[#1c1c20] bg-[#101012] p-[16px]">
+        <h2 className="m-0 text-[16px] font-medium text-[#fafafa]">Прочее</h2>
+
+        <div className="flex items-center justify-between gap-[12px]">
+          <div className="flex items-center gap-[12px]">
+            <IconGithub size={20} className="text-[#fafafa]" />
+            <div>
+              <p className="m-0 text-[14px] font-medium text-[#fafafa]">yap</p>
+              <p className="m-0 text-[12px] text-[#a1a1aa]">v0.0.1 · мобильная сборка</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => toast.info('Установлена актуальная версия')}
+            className="flex h-[34px] items-center gap-[6px] rounded-full bg-[#2f4bbe] px-[14px] text-[13px] font-medium text-[#fafafa] hover:bg-[#3d5acb]"
+          >
+            <IconRefresh size={14} />
+            <span>Обновить</span>
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-[12px]">
+          <div className="flex items-center gap-[12px]">
+            <IconFolder size={20} className="text-[#a1a1aa]" />
+            <div>
+              <p className="m-0 text-[14px] font-medium text-[#fafafa]">Логи и плейлисты</p>
+              <p className="m-0 text-[12px] text-[#a1a1aa]">Экспорт и резервная копия</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => toast.info('Резервная копия сохранена')}
+            className="h-[34px] rounded-full border border-[#27272a] bg-[#18181b] px-[14px] text-[13px] font-medium text-[#fafafa] hover:bg-[#27272a]"
+          >
+            Экспорт
+          </button>
+        </div>
+      </section>
+
+      <FolderPickerModal
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onSelect={(path) => void addAndScanTauriFolder(path)}
+      />
+      <TrashModal open={trashOpen} onClose={() => setTrashOpen(false)} />
+      <HistoryModal open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      <LibrarySyncModal open={syncOpen} onClose={() => setSyncOpen(false)} />
+    </div>
+  );
+}

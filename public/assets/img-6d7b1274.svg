@@ -1,0 +1,16 @@
+<svg viewBox="0 0 172 172" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="172.000000" height="172.000000" fill="none" clip-path="url(#clipPath_74)" customFrame="url(#clipPath_74)">
+	<defs>
+		<clipPath id="clipPath_74">
+			<rect width="172.000000" height="172.000000" x="0.000000" y="0.000000" rx="12.000000" fill="rgb(255,255,255)" />
+		</clipPath>
+		<clipPath id="clipPath_75">
+			<rect width="68.000000" height="68.000000" x="52.000000" y="52.000000" fill="rgb(255,255,255)" />
+		</clipPath>
+	</defs>
+	<rect id="Playlist Cover" width="172.000000" height="172.000000" x="0.000000" y="0.000000" rx="12.000000" fill="rgb(20,24,43)" />
+	<g id="Icon / Playlist" clip-path="url(#clipPath_75)" customFrame="url(#clipPath_75)">
+		<rect id="Icon / Playlist" width="68.000000" height="68.000000" x="52.000000" y="52.000000" fill="rgb(250,250,250)" fill-opacity="0" />
+		<path id="Vector" d="M59.9333 108.61L88.2666 114.277C88.465 114.305 88.635 114.333 88.8333 114.333C89.485 114.333 90.1083 114.107 90.6183 113.682C91.27 113.143 91.6666 112.35 91.6666 111.5L91.6666 60.5001C91.6666 59.6501 91.2983 58.8567 90.6183 58.3184C89.9666 57.7801 89.1166 57.5817 88.2666 57.7234L59.9333 63.3901C58.6016 63.6451 57.6666 64.8067 57.6666 66.1667L57.6666 105.833C57.6666 107.193 58.63 108.355 59.9333 108.61ZM97.3333 57.6667L103 57.6667L103 114.333L97.3333 114.333L97.3333 57.6667ZM108.667 57.6667L114.333 57.6667L114.333 114.333L108.667 114.333L108.667 57.6667Z" fill="rgb(63,91,216)" fill-rule="nonzero" />
+	</g>
+	<rect id="Playlist Cover" width="171.000000" height="171.000000" x="0.500000" y="0.500000" rx="11.500000" stroke="rgb(42,42,46)" stroke-width="1.000000" />
+</svg>

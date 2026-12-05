@@ -1,0 +1,8 @@
+<svg viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="18.000000" height="18.000000" fill="none" customFrame="#000000">
+	<rect id="battery-full" width="18.000000" height="18.000000" x="0.000000" y="0.000000" />
+	<path id="Vector 10" d="M7.5 7.5L7.5 10.5" stroke="rgb(250,250,250)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.500000" />
+	<path id="Vector 11" d="M10.5 7.5L10.5 10.5" stroke="rgb(250,250,250)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.500000" />
+	<path id="Vector 12" d="M16.5 10.5L16.5 7.5" stroke="rgb(250,250,250)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.500000" />
+	<path id="Vector 13" d="M4.5 7.5L4.5 10.5" stroke="rgb(250,250,250)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.500000" />
+	<rect id="Rectangle 4" width="12.000000" height="9.000000" x="1.500000" y="4.500000" rx="1.500000" stroke="rgb(250,250,250)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.500000" />
+</svg>

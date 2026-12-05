@@ -1,0 +1,135 @@
+import { invoke } from '@tauri-apps/api/core';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useCatalogRevision } from '@/hooks/useLibrary';
+import { useSettingsStore } from '@/stores/settingsStore';
+import type { MetadataSource } from '@/types/Settings';
+
+const MAX_CACHED_COVERS = 180;
+const coverCache = new Map<string, string | null>();
+const inFlight = new Map<string, Promise<string | undefined>>();
+
+function touchCache(cacheKey: string, value: string | null) {
+  if (coverCache.has(cacheKey)) {
+    coverCache.delete(cacheKey);
+  }
+  coverCache.set(cacheKey, value);
+  while (coverCache.size > MAX_CACHED_COVERS) {
+    const oldestKey = coverCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldestUrl = coverCache.get(oldestKey);
+    coverCache.delete(oldestKey);
+    if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+  }
+}
+
+function makeCacheKey(
+  key: string | number | undefined,
+  revision: number,
+  primary?: MetadataSource,
+  albumId?: string,
+) {
+  if (key === undefined) return undefined;
+  return `${revision}:${primary ?? 'local'}:${albumId ?? ''}:${key}`;
+}
+
+function loadCoverOnce(
+  cacheKey: string,
+  key: string | number,
+  primary?: MetadataSource,
+  albumId?: string,
+): Promise<string | undefined> {
+  const existing = inFlight.get(cacheKey);
+  if (existing) return existing;
+
+  const request =
+    primary !== undefined
+      ? invoke<ArrayBuffer | number[]>('library_album_artwork_image', { url: key, primary, albumId })
+      : typeof key === 'number'
+        ? invoke<ArrayBuffer | number[]>('library_trash_cover', { id: key })
+        : invoke<ArrayBuffer | number[]>('get_cover', { path: key });
+
+  const promise = request
+    .then((result) => {
+      const bytes = new Uint8Array(
+        result instanceof ArrayBuffer ? result : Uint8Array.from(result).buffer,
+      );
+      const src = bytes.length ? URL.createObjectURL(new Blob([bytes])) : undefined;
+      touchCache(cacheKey, src ?? null);
+      return src;
+    })
+    .catch(() => {
+      touchCache(cacheKey, null);
+      return undefined;
+    })
+    .finally(() => {
+      inFlight.delete(cacheKey);
+    });
+
+  inFlight.set(cacheKey, promise);
+  return promise;
+}
+
+function useCover(
+  key: string | number | undefined,
+  revision: number,
+  primary?: MetadataSource,
+  albumId?: string,
+) {
+  const cacheKey = useMemo(
+    () => makeCacheKey(key, revision, primary, albumId),
+    [key, revision, primary, albumId],
+  );
+  const cached = cacheKey ? coverCache.get(cacheKey) : undefined;
+  const [cover, setCover] = useState<{ cacheKey?: string; src?: string }>(() =>
+    cacheKey && cached !== undefined ? { cacheKey, src: cached ?? undefined } : {},
+  );
+
+  useEffect(() => {
+    if (key === undefined || !cacheKey) return;
+
+    const hit = coverCache.get(cacheKey);
+    if (hit !== undefined) {
+      setCover({ cacheKey, src: hit ?? undefined });
+      return;
+    }
+
+    let active = true;
+    void loadCoverOnce(cacheKey, key, primary, albumId).then((src) => {
+      if (active) setCover({ cacheKey, src });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [cacheKey, key, primary, albumId]);
+
+  const resolved = cover.cacheKey === cacheKey ? cover : undefined;
+  const src = resolved?.src ?? (cached ?? undefined);
+  const resolvedDone = resolved !== undefined || cached !== undefined;
+
+  return {
+    coverSrc: src,
+    loading: cacheKey !== undefined && !resolvedDone,
+    clearCover: () => {
+      if (cacheKey) {
+        const old = coverCache.get(cacheKey);
+        if (old) URL.revokeObjectURL(old);
+        coverCache.delete(cacheKey);
+      }
+      setCover({ cacheKey, src: undefined });
+    },
+  };
+}
+
+export function useTrackCover(path: string | undefined) {
+  return useCover(path || undefined, useCatalogRevision((state) => state.revision));
+}
+
+export function useTrashCover(id: number | undefined) {
+  return useCover(id, 0);
+}
+
+export function useCatalogCover(url: string | undefined, albumId?: string, savedWhenOff = false) {
+  const primary = useSettingsStore((state) => state.metadataSource);
+  return useCover(primary === 'off' && !savedWhenOff ? undefined : url, 0, primary, albumId);
+}

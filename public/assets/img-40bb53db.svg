@@ -1,0 +1,16 @@
+<svg viewBox="0 0 318 318" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="318.000000" height="318.000000" fill="none" clip-path="url(#clipPath_5)" customFrame="url(#clipPath_5)">
+	<defs>
+		<clipPath id="clipPath_5">
+			<rect width="318.000000" height="318.000000" x="0.000000" y="0.000000" rx="20.000000" fill="rgb(255,255,255)" />
+		</clipPath>
+		<clipPath id="clipPath_6">
+			<rect width="96.000000" height="96.000000" x="111.000000" y="111.000000" fill="rgb(255,255,255)" />
+		</clipPath>
+	</defs>
+	<rect id="Cover Artwork" width="318.000000" height="318.000000" x="0.000000" y="0.000000" rx="20.000000" fill="rgb(20,24,43)" />
+	<g id="Icon / Track" clip-path="url(#clipPath_6)" customFrame="url(#clipPath_6)">
+		<rect id="Icon / Track" width="96.000000" height="96.000000" x="111.000000" y="111.000000" fill="rgb(250,250,250)" fill-opacity="0" />
+		<path id="Vector" d="M195 123L147 123C144.8 123 143 124.8 143 127L143 165.24C140.64 163.88 137.92 163 135 163C126.16 163 119 170.16 119 179C119 187.84 126.16 195 135 195C143.84 195 151 187.84 151 179L151 131L191 131L191 165.24C188.64 163.88 185.92 163 183 163C174.16 163 167 170.16 167 179C167 187.84 174.16 195 183 195C191.84 195 199 187.84 199 179L199 127C199 124.8 197.2 123 195 123Z" fill="rgb(63,91,216)" fill-rule="nonzero" />
+	</g>
+	<rect id="Cover Artwork" width="316.500000" height="316.500000" x="0.750000" y="0.750000" rx="19.250000" stroke="rgb(47,75,190)" stroke-opacity="0.349999994" stroke-width="1.500000" />
+</svg>

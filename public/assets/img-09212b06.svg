@@ -1,0 +1,15 @@
+<svg viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="36.000000" height="36.000000" fill="none" customFrame="url(#clipPath_48)">
+	<defs>
+		<clipPath id="clipPath_48">
+			<rect width="36.000000" height="36.000000" x="0.000000" y="0.000000" rx="6.000000" fill="rgb(255,255,255)" />
+		</clipPath>
+		<clipPath id="clipPath_49">
+			<rect width="18.000000" height="18.000000" x="9.000000" y="9.000000" fill="rgb(255,255,255)" />
+		</clipPath>
+	</defs>
+	<rect id="Cover" width="36.000000" height="36.000000" x="0.000000" y="0.000000" rx="6.000000" fill="rgb(5,5,6)" />
+	<g id="Icon / Playlist" clip-path="url(#clipPath_49)" customFrame="url(#clipPath_49)">
+		<rect id="Icon / Playlist" width="18.000000" height="18.000000" x="9.000000" y="9.000000" fill="rgb(250,250,250)" fill-opacity="0" />
+		<path id="Vector" d="M11.1 23.985L18.6 25.485C18.6525 25.4925 18.6975 25.5 18.75 25.5C18.9225 25.5 19.0875 25.44 19.2225 25.3275C19.395 25.185 19.5 24.975 19.5 24.75L19.5 11.25C19.5 11.025 19.4025 10.815 19.2225 10.6725C19.05 10.53 18.825 10.4775 18.6 10.515L11.1 12.015C10.7475 12.0825 10.5 12.39 10.5 12.75L10.5 23.25C10.5 23.61 10.755 23.9175 11.1 23.985ZM21 10.5L22.5 10.5L22.5 25.5L21 25.5L21 10.5ZM24 10.5L25.5 10.5L25.5 25.5L24 25.5L24 10.5Z" fill="rgb(161,161,170)" fill-rule="nonzero" />
+	</g>
+</svg>

@@ -1,0 +1,15 @@
+<svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40.000000" height="40.000000" fill="none" clip-path="url(#clipPath_132)" customFrame="url(#clipPath_132)">
+	<defs>
+		<clipPath id="clipPath_132">
+			<rect width="40.000000" height="40.000000" x="0.000000" y="0.000000" rx="8.000000" fill="rgb(255,255,255)" />
+		</clipPath>
+		<clipPath id="clipPath_133">
+			<rect width="18.000000" height="18.000000" x="11.000000" y="11.000000" fill="rgb(255,255,255)" />
+		</clipPath>
+	</defs>
+	<rect id="Mini Cover" width="40.000000" height="40.000000" x="0.000000" y="0.000000" rx="8.000000" fill="rgb(20,24,43)" />
+	<g id="Icon / Track" clip-path="url(#clipPath_133)" customFrame="url(#clipPath_133)">
+		<rect id="Icon / Track" width="18.000000" height="18.000000" x="11.000000" y="11.000000" fill="rgb(250,250,250)" fill-opacity="0" />
+		<path id="Vector" d="M26.75 13.25L17.75 13.25C17.3375 13.25 17 13.5875 17 14L17 21.17C16.5575 20.915 16.0475 20.75 15.5 20.75C13.8425 20.75 12.5 22.0925 12.5 23.75C12.5 25.4075 13.8425 26.75 15.5 26.75C17.1575 26.75 18.5 25.4075 18.5 23.75L18.5 14.75L26 14.75L26 21.17C25.5575 20.915 25.0475 20.75 24.5 20.75C22.8425 20.75 21.5 22.0925 21.5 23.75C21.5 25.4075 22.8425 26.75 24.5 26.75C26.1575 26.75 27.5 25.4075 27.5 23.75L27.5 14C27.5 13.5875 27.1625 13.25 26.75 13.25Z" fill="rgb(63,91,216)" fill-rule="nonzero" />
+	</g>
+</svg>
