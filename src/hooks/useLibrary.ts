@@ -48,20 +48,36 @@ type LoadedPage = Page & { queryKey: string; requestKey: string };
 export const tracksByPaths = (paths: string[]) =>
   isTauri() ? invoke<Track[]>('library_tracks_by_paths', { paths }) : Promise.resolve(getWebTracksByPaths(paths));
 
+const resourceCache = new Map<string, { requestKey: string; data: unknown }>();
+const cachedTrackPages = new Map<string, LoadedPage>();
+
 function useLibraryResource<T>(key: string, load: () => Promise<T>, enabled: boolean, playbackRevision = 0) {
   const revision = useCatalogRevision((state) => state.revision);
   const requestKey = JSON.stringify([key, revision, playbackRevision]);
-  const [result, setResult] = useState<{ key: string; data?: T; error?: string }>();
+  const cached = enabled ? resourceCache.get(key) : undefined;
+  const [result, setResult] = useState<{ key: string; data?: T; error?: string } | undefined>(() =>
+    cached ? { key, data: cached.data as T } : undefined,
+  );
   useEffect(() => {
     if (!enabled) return;
+    const hit = resourceCache.get(key);
+    if (hit && hit.requestKey === requestKey) {
+      setResult({ key, data: hit.data as T });
+      return;
+    }
     let active = true;
     void load().then(
-      (data) => { if (active) setResult({ key, data }); },
+      (data) => {
+        resourceCache.set(key, { requestKey, data });
+        if (active) setResult({ key, data });
+      },
       (error) => { if (active) setResult({ key, error: String(error) }); },
     );
     return () => { active = false; };
   }, [requestKey, enabled]);
-  return enabled && result?.key === key ? result : undefined;
+  if (enabled && result?.key === key) return result;
+  if (cached) return { key, data: cached.data as T };
+  return undefined;
 }
 
 export const useLibraryTrack = (path: string | null) =>
@@ -105,21 +121,29 @@ export function useTrackPages(query: TrackQuery, enabled = true) {
   const [attempt, setAttempt] = useState(0);
   const queryKey = JSON.stringify([query.sort, query.text, query.excludePlaylist]);
   const requestKey = JSON.stringify([queryKey, revision, attempt]);
-  const [loaded, setLoaded] = useState<LoadedPage>();
-  const lastPage = useRef<LoadedPage>();
+  const initialCached = enabled ? cachedTrackPages.get(queryKey) : undefined;
+  const [loaded, setLoaded] = useState<LoadedPage | undefined>(() => initialCached);
+  const lastPage = useRef<LoadedPage | undefined>(initialCached);
   const [failure, setFailure] = useState<{ key: string; message: string }>();
   const pending = useRef<LoadedPage>();
   const [loadingMore, setLoadingMore] = useState(false);
-  const page = enabled && loaded?.queryKey === queryKey ? loaded : undefined;
+  const activeLoaded = loaded?.queryKey === queryKey ? loaded : cachedTrackPages.get(queryKey);
+  const page = enabled ? activeLoaded : undefined;
   const fresh = page?.requestKey === requestKey;
   const error = enabled && failure?.key === requestKey ? failure.message : undefined;
 
   useEffect(() => {
     if (!enabled) return;
     setLoadingMore(false);
+    const cached = cachedTrackPages.get(queryKey);
+    if (cached && cached.requestKey === requestKey) {
+      lastPage.current = cached;
+      setLoaded(cached);
+      return;
+    }
     let active = true;
-    const previous = lastPage.current;
-    const visibleCount = previous?.queryKey === queryKey ? previous.tracks.length : 0;
+    const previous = lastPage.current?.queryKey === queryKey ? lastPage.current : cached;
+    const visibleCount = previous ? previous.tracks.length : 0;
     const refresh = async () => {
       const result = await readPage(query);
       while (active && result.nextCursor && result.tracks.length < visibleCount) {
@@ -135,6 +159,7 @@ export function useTrackPages(query: TrackQuery, enabled = true) {
         if (!active) return;
         setFailure(undefined);
         const next = { ...result, queryKey, requestKey };
+        cachedTrackPages.set(queryKey, next);
         lastPage.current = next;
         setLoaded(next);
       },
@@ -147,7 +172,7 @@ export function useTrackPages(query: TrackQuery, enabled = true) {
   }, [requestKey, enabled]);
 
   const loadMore = () => {
-    if (!fresh || !page?.nextCursor || pending.current === page) return;
+    if (!page?.nextCursor || pending.current === page) return;
     pending.current = page;
     setLoadingMore(true);
     setFailure(undefined);
@@ -160,6 +185,7 @@ export function useTrackPages(query: TrackQuery, enabled = true) {
           requestKey,
           tracks: result.revision === page.revision ? [...page.tracks, ...result.tracks] : result.tracks,
         };
+        cachedTrackPages.set(queryKey, next);
         lastPage.current = next;
         setLoaded(next);
       },
@@ -175,7 +201,7 @@ export function useTrackPages(query: TrackQuery, enabled = true) {
   return {
     tracks: page?.tracks ?? [],
     hasMore: Boolean(page?.nextCursor),
-    loading: enabled && !fresh && !error,
+    loading: enabled && !fresh && !page && !error,
     loadingMore: enabled && loadingMore,
     error,
     loadMore,

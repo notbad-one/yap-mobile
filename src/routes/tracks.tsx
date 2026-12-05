@@ -32,9 +32,10 @@ function TracksPage() {
   const navigate = useNavigate();
   const sort = useTrackViewStore((s) => s.sort);
   const setSort = useTrackViewStore((s) => s.setSort);
+  const descending = useTrackViewStore((s) => s.tracksDescending);
+  const toggleDescending = useTrackViewStore((s) => s.toggleTracksDescending);
   const revision = useCatalogRevision((s) => s.revision);
   const [searchText, setSearchText] = useState('');
-  const [descending, setDescending] = useState(true);
   const [totalCatalogTracks, setTotalCatalogTracks] = useState<number | null>(null);
 
   const activeSort: TrackSort =
@@ -109,7 +110,7 @@ function TracksPage() {
         options={TRACK_SORT_OPTIONS}
         onChange={(next) => setSort(next)}
         descending={descending}
-        onToggleDirection={() => setDescending((prev) => !prev)}
+        onToggleDirection={toggleDescending}
       />
 
       {loading && displayTracks.length === 0 ? (
