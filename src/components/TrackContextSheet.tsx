@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router';
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   IconAlbum,
   IconChevronLeft,
@@ -13,10 +13,11 @@ import {
   IconUser,
 } from '@/components/Icons';
 import { TrackArtwork } from '@/components/TrackArtwork';
+import { useAnimatedSheet } from '@/hooks/useAnimatedSheet';
 import { invalidateCatalog } from '@/hooks/useLibrary';
-import { useSwipeDown } from '@/hooks/useSwipeDown';
 import { addTrackToQueue } from '@/stores/playerStore';
 import { useTrackActionsStore } from '@/stores/trackActionsStore';
+import type { Track } from '@/types/Track';
 import { isTauri } from '@/utils/isTauri';
 import { toast } from '@/utils/toast';
 
@@ -28,56 +29,73 @@ export function TrackContextSheet() {
   const closeAll = useTrackActionsStore((s) => s.closeAll);
   const [artistPickerOpen, setArtistPickerOpen] = useState(false);
 
-  const dismiss = () => {
-    setArtistPickerOpen(false);
-    closeAll();
-  };
-  const { swipeProps, swipeStyle } = useSwipeDown({ onDismiss: dismiss });
+  const lastTrackRef = useRef<Track | null>(track);
+  if (track) lastTrackRef.current = track;
+
+  const {
+    rendered,
+    requestClose,
+    backdropClass,
+    backdropStyle,
+    sheetEnterClass,
+    sheetProps,
+    sheetStyle,
+  } = useAnimatedSheet({
+    open: Boolean(track),
+    onClose: () => {
+      setArtistPickerOpen(false);
+      closeAll();
+    },
+  });
 
   useEffect(() => {
-    setArtistPickerOpen(false);
+    if (track) setArtistPickerOpen(false);
   }, [track?.path]);
 
-  if (!track) return null;
+  const activeTrack = track ?? lastTrackRef.current;
+  if (!rendered || !activeTrack) return null;
 
-  const artistText = track.artists.length > 0 ? track.artists.join(', ') : 'Неизвестный исполнитель';
-  const hasMultipleArtists = track.artists.length > 1;
+  const artistText =
+    activeTrack.artists.length > 0 ? activeTrack.artists.join(', ') : 'Неизвестный исполнитель';
+  const hasMultipleArtists = activeTrack.artists.length > 1;
 
   const openArtist = (name: string) => {
-    dismiss();
-    void navigate({
-      to: '/artists/$artistId',
-      params: { artistId: name },
+    requestClose(() => {
+      void navigate({
+        to: '/artists/$artistId',
+        params: { artistId: name },
+      });
     });
   };
 
   const handleTrash = async () => {
     if (!isTauri()) {
       toast.info('Корзина доступна в нативном приложении');
-      dismiss();
+      requestClose();
       return;
     }
     try {
-      await invoke('library_trash_track', { path: track.path });
+      await invoke('library_trash_track', { path: activeTrack.path });
       invalidateCatalog();
-      toast.info(`«${track.name}» перемещён в корзину`);
+      toast.info(`«${activeTrack.name}» перемещён в корзину`);
     } catch (error) {
       toast.error('Не удалось удалить трек в корзину', error);
     } finally {
-      dismiss();
+      requestClose();
     }
   };
 
   return (
     <div
-      className="yap-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/70"
-      onClick={dismiss}
+      style={backdropStyle}
+      className={`${backdropClass} fixed inset-0 z-50 flex items-end justify-center bg-black/70`}
+      onClick={() => requestClose()}
     >
       <div
-        {...swipeProps}
-        style={swipeStyle}
+        {...sheetProps}
+        style={sheetStyle}
         onClick={(e) => e.stopPropagation()}
-        className="yap-sheet-enter w-full max-w-[480px] rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px]"
+        className={`${sheetEnterClass} w-full max-w-[480px] rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px]`}
       >
         <div className="mx-auto mb-[14px] h-[4px] w-[38px] rounded-full bg-yap-pill" />
 
@@ -94,12 +112,12 @@ export function TrackContextSheet() {
               </button>
               <div className="min-w-0 flex-1">
                 <p className="m-0 text-[16px] font-medium text-yap-text">Выберите исполнителя</p>
-                <p className="m-0 truncate text-[12px] text-yap-muted">{track.name}</p>
+                <p className="m-0 truncate text-[12px] text-yap-muted">{activeTrack.name}</p>
               </div>
             </div>
 
             <div className="flex max-h-[50dvh] flex-col gap-[2px] overflow-y-auto [scrollbar-width:none]">
-              {track.artists.map((artistName, idx) => (
+              {activeTrack.artists.map((artistName, idx) => (
                 <button
                   key={`${artistName}-${idx}`}
                   type="button"
@@ -118,9 +136,9 @@ export function TrackContextSheet() {
         ) : (
           <>
             <div className="mb-[12px] flex items-center gap-[12px] border-b border-yap-border pb-[14px]">
-              <TrackArtwork path={track.path} active size={46} iconSize={20} rounded="rounded-[10px]" />
+              <TrackArtwork path={activeTrack.path} active size={46} iconSize={20} rounded="rounded-[10px]" />
               <div className="min-w-0 flex-1">
-                <p className="m-0 truncate text-[16px] font-medium text-yap-text">{track.name}</p>
+                <p className="m-0 truncate text-[16px] font-medium text-yap-text">{activeTrack.name}</p>
                 <p className="m-0 truncate text-[13px] text-yap-muted">{artistText}</p>
               </div>
             </div>
@@ -129,9 +147,9 @@ export function TrackContextSheet() {
               <button
                 type="button"
                 onClick={() => {
-                  void addTrackToQueue(track);
+                  void addTrackToQueue(activeTrack);
                   toast.info('Добавлено в очередь');
-                  dismiss();
+                  requestClose();
                 }}
                 className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >
@@ -141,19 +159,21 @@ export function TrackContextSheet() {
 
               <button
                 type="button"
-                onClick={() => openAddToPlaylist(track)}
+                onClick={() => openAddToPlaylist(activeTrack)}
                 className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >
                 <IconPlaylist size={20} className="text-yap-muted" />
                 <span>Добавить в плейлист</span>
               </button>
 
-              {track.albumId && (
+              {activeTrack.albumId && (
                 <button
                   type="button"
                   onClick={() => {
-                    dismiss();
-                    void navigate({ to: '/albums/$albumId', params: { albumId: track.albumId } });
+                    const albumId = activeTrack.albumId;
+                    requestClose(() => {
+                      void navigate({ to: '/albums/$albumId', params: { albumId } });
+                    });
                   }}
                   className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
                 >
@@ -162,14 +182,14 @@ export function TrackContextSheet() {
                 </button>
               )}
 
-              {track.artists[0] && (
+              {activeTrack.artists[0] && (
                 <button
                   type="button"
                   onClick={() => {
                     if (hasMultipleArtists) {
                       setArtistPickerOpen(true);
                     } else {
-                      openArtist(track.artists[0]);
+                      openArtist(activeTrack.artists[0]);
                     }
                   }}
                   className="flex h-[48px] w-full items-center justify-between gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
@@ -180,7 +200,7 @@ export function TrackContextSheet() {
                   </div>
                   {hasMultipleArtists && (
                     <div className="flex items-center gap-[4px] text-[12px] text-yap-muted">
-                      <span>{track.artists.length}</span>
+                      <span>{activeTrack.artists.length}</span>
                       <IconChevronRight size={16} />
                     </div>
                   )}
@@ -189,7 +209,7 @@ export function TrackContextSheet() {
 
               <button
                 type="button"
-                onClick={() => openEdit(track)}
+                onClick={() => openEdit(activeTrack)}
                 className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >
                 <IconEdit size={20} className="text-yap-muted" />
@@ -199,8 +219,9 @@ export function TrackContextSheet() {
               <button
                 type="button"
                 onClick={() => {
-                  dismiss();
-                  void navigate({ to: '/file-info' });
+                  requestClose(() => {
+                    void navigate({ to: '/file-info' });
+                  });
                 }}
                 className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >

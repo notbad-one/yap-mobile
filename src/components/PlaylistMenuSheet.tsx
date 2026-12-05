@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router';
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   IconChevronLeft,
   IconEdit,
@@ -13,6 +13,7 @@ import {
 } from '@/components/Icons';
 import { Switch } from '@/components/Switch';
 import { TrackArtwork } from '@/components/TrackArtwork';
+import { useAnimatedSheet } from '@/hooks/useAnimatedSheet';
 import { invalidateCatalog, useCollections } from '@/hooks/useLibrary';
 import { addTrackToQueue } from '@/stores/playerStore';
 import { usePlaylistActionsStore } from '@/stores/playlistActionsStore';
@@ -33,6 +34,19 @@ export function PlaylistMenuSheet() {
   const [renameValue, setRenameValue] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const lastActiveRef = useRef(active);
+  if (active) lastActiveRef.current = active;
+
+  const {
+    rendered,
+    requestClose,
+    backdropClass,
+    backdropStyle,
+    sheetEnterClass,
+    sheetProps,
+    sheetStyle,
+  } = useAnimatedSheet({ open: Boolean(active), onClose: close });
+
   useEffect(() => {
     if (!active) return;
     setSubview('menu');
@@ -41,9 +55,10 @@ export function PlaylistMenuSheet() {
     void changePlaylists({ type: 'list' }).catch(() => undefined);
   }, [active]);
 
-  if (!active) return null;
+  const currentActive = active ?? lastActiveRef.current;
+  if (!rendered || !currentActive) return null;
 
-  const { playlist, mode, tracks: suppliedTracks, onAddTracks, onEditTracks, onDeleted } = active;
+  const { playlist, mode, tracks: suppliedTracks, onAddTracks, onEditTracks, onDeleted } = currentActive;
   const numericId = Number(playlist.id);
   const storeItem = storePlaylists.find((p) => p.id === numericId);
   const displayName = storeItem?.name ?? playlist.name;
@@ -74,7 +89,7 @@ export function PlaylistMenuSheet() {
       return;
     }
     if (next === displayName) {
-      close();
+      requestClose();
       return;
     }
     setBusy(true);
@@ -82,7 +97,7 @@ export function PlaylistMenuSheet() {
       await changePlaylists({ type: 'rename', id: numericId, name: next });
       invalidateCatalog();
       toast.info('Плейлист переименован');
-      close();
+      requestClose();
     } catch (error) {
       toast.error('Не удалось переименовать плейлист', error);
       setBusy(false);
@@ -94,14 +109,14 @@ export function PlaylistMenuSheet() {
       const list = await loadTracks();
       if (list.length === 0) {
         toast.info('В плейлисте нет треков');
-        close();
+        requestClose();
         return;
       }
       for (const track of list) {
         await addTrackToQueue(track);
       }
       toast.info('Плейлист добавлен в очередь');
-      close();
+      requestClose();
     } catch (error) {
       toast.error('Не удалось добавить в очередь', error);
     }
@@ -122,7 +137,7 @@ export function PlaylistMenuSheet() {
       }
       invalidateCatalog();
       toast.info('Копия плейлиста создана');
-      close();
+      requestClose();
     } catch (error) {
       toast.error('Не удалось создать копию', error);
       setBusy(false);
@@ -136,7 +151,7 @@ export function PlaylistMenuSheet() {
       const list = await loadTracks();
       if (list.length === 0) {
         toast.info('В плейлисте нет треков');
-        close();
+        requestClose();
         return;
       }
       for (const t of list) {
@@ -144,7 +159,7 @@ export function PlaylistMenuSheet() {
       }
       invalidateCatalog();
       toast.info(`Треки добавлены в «${targetName}»`);
-      close();
+      requestClose();
     } catch (error) {
       toast.error('Не удалось добавить треки', error);
       setBusy(false);
@@ -158,8 +173,7 @@ export function PlaylistMenuSheet() {
       await changePlaylists({ type: 'delete', id: numericId });
       invalidateCatalog();
       toast.info('Плейлист удалён');
-      close();
-      onDeleted?.();
+      requestClose(() => onDeleted?.());
     } catch (error) {
       toast.error('Не удалось удалить плейлист', error);
       setBusy(false);
@@ -170,12 +184,15 @@ export function PlaylistMenuSheet() {
 
   return (
     <div
-      className="yap-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/70"
-      onClick={close}
+      style={backdropStyle}
+      className={`${backdropClass} fixed inset-0 z-50 flex items-end justify-center bg-black/70`}
+      onClick={() => requestClose()}
     >
       <div
+        {...sheetProps}
+        style={sheetStyle}
         onClick={(e) => e.stopPropagation()}
-        className="yap-sheet-enter max-h-[85dvh] w-full max-w-[480px] overflow-y-auto rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px] [scrollbar-width:none]"
+        className={`${sheetEnterClass} max-h-[85dvh] w-full max-w-[480px] overflow-y-auto rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px] [scrollbar-width:none]`}
       >
         <div className="mx-auto mb-[14px] h-[4px] w-[38px] rounded-full bg-yap-pill" />
 
@@ -283,8 +300,9 @@ export function PlaylistMenuSheet() {
               <button
                 type="button"
                 onClick={() => {
-                  close();
-                  void navigate({ to: '/playlists/$playlistId', params: { playlistId: playlist.id } });
+                  requestClose(() => {
+                    void navigate({ to: '/playlists/$playlistId', params: { playlistId: playlist.id } });
+                  });
                 }}
                 className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >
@@ -297,8 +315,7 @@ export function PlaylistMenuSheet() {
               <button
                 type="button"
                 onClick={() => {
-                  close();
-                  onAddTracks();
+                  requestClose(() => onAddTracks());
                 }}
                 className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >
@@ -311,8 +328,7 @@ export function PlaylistMenuSheet() {
               <button
                 type="button"
                 onClick={() => {
-                  close();
-                  onEditTracks();
+                  requestClose(() => onEditTracks());
                 }}
                 className="flex h-[48px] w-full items-center gap-[14px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >

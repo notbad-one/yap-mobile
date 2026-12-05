@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { IconChevronDown, IconQueue, IconShuffle, IconTrash } from '@/components/Icons';
 import { PlayerBottomNav } from '@/components/PlayerBottomNav';
 import { TrackArtwork } from '@/components/TrackArtwork';
@@ -18,6 +18,17 @@ export const Route = createFileRoute('/queue')({
 
 type QueueEntry = { path: string; track?: Track };
 
+type DragState = {
+  fromIdx: number;
+  targetIdx: number;
+  deltaY: number;
+};
+
+const ROW_HEIGHT = 60;
+const ROW_GAP = 4;
+const ROW_STEP = ROW_HEIGHT + ROW_GAP;
+const HOLD_MS = 300;
+
 function QueuePage() {
   const navigate = useNavigate();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -25,11 +36,34 @@ function QueuePage() {
   const queueIndex = usePlayerStore((s) => s.queueIndex);
   const queueGeneration = usePlayerStore((s) => s.queueGeneration);
   const jumpToQueueItem = usePlayerStore((s) => s.jumpToQueueItem);
+  const moveQueueItem = usePlayerStore((s) => s.moveQueueItem);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
 
   const [entries, setEntries] = useState<QueueEntry[]>([]);
   const [generation, setGeneration] = useState(queueGeneration);
   const [totalLength, setTotalLength] = useState(0);
+  const [dragState, setDragState] = useState<DragState | null>(null);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  const generationRef = useRef(generation);
+  generationRef.current = generation;
+  const queueIndexRef = useRef(queueIndex);
+  queueIndexRef.current = queueIndex;
+
+  const holdTimerRef = useRef<number | null>(null);
+  const dragActiveRef = useRef(false);
+  const suppressClickRef = useRef(false);
+  const gestureRef = useRef<{
+    idx: number;
+    startX: number;
+    startY: number;
+    lastY: number;
+    startScrollTop: number;
+    isTouch: boolean;
+  } | null>(null);
+  const latestDragRef = useRef<DragState | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -48,10 +82,178 @@ function QueuePage() {
     };
   }, [queueIndex, queueGeneration, currentTrackPath]);
 
+  useEffect(() => {
+    const clearHold = () => {
+      if (holdTimerRef.current !== null) {
+        window.clearTimeout(holdTimerRef.current);
+        holdTimerRef.current = null;
+      }
+    };
+
+    const computeDrag = (clientY: number) => {
+      const g = gestureRef.current;
+      if (!g) return;
+      const scrollTop = scrollRef.current?.scrollTop ?? g.startScrollTop;
+      const rawDelta = clientY - g.startY + (scrollTop - g.startScrollTop);
+      const minDelta = -g.idx * ROW_STEP;
+      const maxDelta = Math.max(0, entriesRef.current.length - 1 - g.idx) * ROW_STEP;
+      const deltaY = Math.max(minDelta, Math.min(maxDelta, rawDelta));
+      const targetIdx = Math.max(
+        0,
+        Math.min(entriesRef.current.length - 1, g.idx + Math.round(deltaY / ROW_STEP)),
+      );
+      const next: DragState = { fromIdx: g.idx, targetIdx, deltaY };
+      latestDragRef.current = next;
+      setDragState(next);
+    };
+
+    const finishGesture = () => {
+      clearHold();
+      const g = gestureRef.current;
+      gestureRef.current = null;
+      if (!g || !dragActiveRef.current) return;
+
+      dragActiveRef.current = false;
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 140);
+
+      const finalDrag = latestDragRef.current;
+      latestDragRef.current = null;
+      setDragState(null);
+
+      if (finalDrag && finalDrag.fromIdx !== finalDrag.targetIdx) {
+        const { fromIdx, targetIdx } = finalDrag;
+        setEntries((prev) => {
+          if (fromIdx < 0 || fromIdx >= prev.length || targetIdx < 0 || targetIdx >= prev.length) {
+            return prev;
+          }
+          const copy = [...prev];
+          const [moved] = copy.splice(fromIdx, 1);
+          if (!moved) return prev;
+          copy.splice(targetIdx, 0, moved);
+          return copy;
+        });
+        const base = queueIndexRef.current + 1;
+        moveQueueItem(base + fromIdx, base + targetIdx, generationRef.current);
+      }
+    };
+
+    const onMove = (clientX: number, clientY: number, isTouch: boolean, e: Event) => {
+      const g = gestureRef.current;
+      if (!g || g.isTouch !== isTouch) return;
+      g.lastY = clientY;
+
+      if (!dragActiveRef.current) {
+        if (Math.abs(clientX - g.startX) > 8 || Math.abs(clientY - g.startY) > 8) {
+          clearHold();
+          gestureRef.current = null;
+        }
+        return;
+      }
+
+      if (e.cancelable) e.preventDefault();
+      computeDrag(clientY);
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      onMove(e.touches[0].clientX, e.touches[0].clientY, true, e);
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      onMove(e.clientX, e.clientY, false, e);
+    };
+    const onTouchEnd = () => {
+      if (gestureRef.current?.isTouch) finishGesture();
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' && gestureRef.current && !gestureRef.current.isTouch) {
+        finishGesture();
+      }
+    };
+
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('touchcancel', onTouchEnd);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+
+    return () => {
+      clearHold();
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, [moveQueueItem]);
+
+  const startHold = (idx: number, clientX: number, clientY: number, isTouch: boolean, target: EventTarget | null) => {
+    if (target instanceof HTMLElement && target.closest('button')) return;
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+    }
+    dragActiveRef.current = false;
+    gestureRef.current = {
+      idx,
+      startX: clientX,
+      startY: clientY,
+      lastY: clientY,
+      startScrollTop: scrollRef.current?.scrollTop ?? 0,
+      isTouch,
+    };
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null;
+      const g = gestureRef.current;
+      if (!g || g.idx !== idx) return;
+      dragActiveRef.current = true;
+      suppressClickRef.current = true;
+      navigator.vibrate?.(18);
+      const initial: DragState = { fromIdx: idx, targetIdx: idx, deltaY: 0 };
+      latestDragRef.current = initial;
+      setDragState(initial);
+    }, HOLD_MS);
+  };
+
   const upcomingCount = Math.max(0, totalLength - queueIndex - 1);
   const { swipeProps, swipeStyle } = useSwipeDown({
     onDismiss: () => void navigate({ to: '/player', replace: true }),
+    disabled: dragState !== null,
   });
+
+  const rowTransform = (idx: number): { transform: string; transition: string; zIndex?: number } => {
+    if (!dragState) {
+      return { transform: 'translate3d(0, 0, 0)', transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)' };
+    }
+    const { fromIdx, targetIdx, deltaY } = dragState;
+    if (idx === fromIdx) {
+      return {
+        transform: `translate3d(0, ${deltaY}px, 0) scale(1.02)`,
+        transition: 'none',
+        zIndex: 30,
+      };
+    }
+    if (fromIdx < targetIdx && idx > fromIdx && idx <= targetIdx) {
+      return {
+        transform: `translate3d(0, ${-ROW_STEP}px, 0)`,
+        transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
+      };
+    }
+    if (fromIdx > targetIdx && idx >= targetIdx && idx < fromIdx) {
+      return {
+        transform: `translate3d(0, ${ROW_STEP}px, 0)`,
+        transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
+      };
+    }
+    return {
+      transform: 'translate3d(0, 0, 0)',
+      transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
+    };
+  };
 
   return (
     <main
@@ -84,8 +286,11 @@ function QueuePage() {
       </div>
 
       <div
+        ref={scrollRef}
         data-virtual-scroll
-        className="my-[10px] flex min-h-0 flex-1 flex-col gap-[12px] overflow-y-auto [scrollbar-width:none]"
+        className={`my-[10px] flex min-h-0 flex-1 flex-col gap-[12px] [scrollbar-width:none] ${
+          dragState ? 'touch-none overflow-y-hidden' : 'overflow-y-auto'
+        }`}
       >
         {currentTrack && (
           <section className="flex flex-col gap-[6px]">
@@ -129,8 +334,9 @@ function QueuePage() {
           ) : (
             <VirtualList
               items={entries}
-              rowHeight={60}
-              gap={4}
+              rowHeight={ROW_HEIGHT}
+              gap={ROW_GAP}
+              overscan={dragState ? 20 : 5}
               getKey={(entry, idx) => `${entry.path}-${idx}`}
               renderItem={(entry, idx) => {
                 const fallbackName = entry.path.split(/[\\/]/).pop() ?? 'Трек';
@@ -153,20 +359,42 @@ function QueuePage() {
                   duration: null,
                   replayGainDb: null,
                 };
+                const draggingThis = dragState?.fromIdx === idx;
+                const motion = rowTransform(idx);
                 return (
-                  <TrackRow
-                    track={track}
-                    lazyCover={false}
-                    onClick={() => jumpToQueueItem(queueIndex + 1 + idx, generation)}
-                    rightSlot={
-                      <div className="flex items-center gap-[8px] text-yap-muted">
-                        <span className="text-[12px]">
-                          {track.duration ? formatPlaybackTime(track.duration) : ''}
-                        </span>
-                        <IconQueue size={15} />
-                      </div>
-                    }
-                  />
+                  <div
+                    style={motion}
+                    onTouchStart={(e) => {
+                      if (e.touches.length !== 1) return;
+                      startHold(idx, e.touches[0].clientX, e.touches[0].clientY, true, e.target);
+                    }}
+                    onPointerDown={(e) => {
+                      if (e.pointerType === 'touch' || e.button !== 0) return;
+                      startHold(idx, e.clientX, e.clientY, false, e.target);
+                    }}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`relative select-none ${
+                      draggingThis ? 'rounded-[14px] ring-1 ring-yap-accent/60 shadow-[0_10px_24px_rgba(0,0,0,0.45)]' : ''
+                    }`}
+                  >
+                    <TrackRow
+                      track={track}
+                      active={draggingThis}
+                      lazyCover={false}
+                      onClick={() => {
+                        if (suppressClickRef.current) return;
+                        jumpToQueueItem(queueIndex + 1 + idx, generation);
+                      }}
+                      rightSlot={
+                        <div className="flex items-center gap-[8px] text-yap-muted">
+                          <span className="text-[12px]">
+                            {track.duration ? formatPlaybackTime(track.duration) : ''}
+                          </span>
+                          <IconQueue size={15} />
+                        </div>
+                      }
+                    />
+                  </div>
                 );
               }}
             />

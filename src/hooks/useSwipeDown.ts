@@ -3,9 +3,10 @@ import { useRef, useState } from 'preact/hooks';
 type SwipeDownOptions = {
   onDismiss: () => void;
   threshold?: number;
+  disabled?: boolean;
 };
 
-export function useSwipeDown({ onDismiss, threshold = 72 }: SwipeDownOptions) {
+export function useSwipeDown({ onDismiss, threshold = 72, disabled = false }: SwipeDownOptions) {
   const [offsetY, setOffsetY] = useState(0);
   const startYRef = useRef<number | null>(null);
   const startXRef = useRef<number | null>(null);
@@ -23,7 +24,7 @@ export function useSwipeDown({ onDismiss, threshold = 72 }: SwipeDownOptions) {
   };
 
   const onTouchStart = (e: TouchEvent) => {
-    if (e.touches.length !== 1) return;
+    if (disabled || e.touches.length !== 1) return;
     if (isInsideScrolledArea(e.target)) return;
     startYRef.current = e.touches[0].clientY;
     startXRef.current = e.touches[0].clientX;
@@ -32,7 +33,7 @@ export function useSwipeDown({ onDismiss, threshold = 72 }: SwipeDownOptions) {
   };
 
   const onTouchMove = (e: TouchEvent) => {
-    if (startYRef.current === null || startXRef.current === null || e.touches.length !== 1) return;
+    if (disabled || startYRef.current === null || startXRef.current === null || e.touches.length !== 1) return;
     const dy = e.touches[0].clientY - startYRef.current;
     const dx = Math.abs(e.touches[0].clientX - startXRef.current);
 

@@ -74,6 +74,7 @@ type AudioAction =
   | { type: 'snapshot' | 'next' | 'previous' | 'toggleShuffle' | 'cycleRepeat' }
   | { type: 'append'; track: AudioTrackPayload }
   | { type: 'jump'; index: number; generation: number }
+  | { type: 'move'; from: number; to: number; generation: number }
   | { type: 'configure'; volume: number; normalization: VolumeNormalizationLevel | 'off'; restartOnPrevious: boolean }
   | { type: 'configureTransitions'; settings: NativeTransitionSettings }
   | { type: 'queue'; tracks: AudioTrackPayload[]; index: number; position: number; playing: boolean }
@@ -94,6 +95,7 @@ type PlayerState = {
   toggleShuffle: () => void;
   cycleRepeat: () => void;
   jumpToQueueItem: (index: number, generation: number) => void;
+  moveQueueItem: (from: number, to: number, generation: number) => void;
   volume: number;
   currentTrack: Track | null;
   currentTrackPath: string | null;
@@ -480,6 +482,8 @@ export const usePlayerStore = create<PlayerState>((_set, get) => {
   toggleShuffle: () => (isTauri() ? dispatch({ type: 'toggleShuffle' }) : webAudio.toggleShuffle()),
   cycleRepeat: () => (isTauri() ? dispatch({ type: 'cycleRepeat' }) : webAudio.cycleRepeat()),
   jumpToQueueItem: (index, generation) => (isTauri() ? dispatch({ type: 'jump', index, generation }) : webAudio.jump(index)),
+  moveQueueItem: (from, to, generation) =>
+    isTauri() ? dispatch({ type: 'move', from, to, generation }) : webAudio.move(from, to),
   volume: 1.0,
   currentTrack: null,
   currentTrackPath: null,

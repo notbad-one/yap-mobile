@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { IconPlaylist, IconPlusCircle, IconX } from '@/components/Icons';
+import { useAnimatedSheet } from '@/hooks/useAnimatedSheet';
 import { changePlaylists, usePlaylistStore } from '@/stores/playlistStore';
 import { useTrackActionsStore } from '@/stores/trackActionsStore';
+import type { Track } from '@/types/Track';
 import { formatTrackCount } from '@/utils/collections';
 import { toast } from '@/utils/toast';
 
@@ -11,19 +13,33 @@ export function AddToPlaylistSheet() {
   const playlists = usePlaylistStore((s) => s.playlists);
   const [newName, setNewName] = useState('');
 
+  const lastTrackRef = useRef<Track | null>(track);
+  if (track) lastTrackRef.current = track;
+
+  const {
+    rendered,
+    requestClose,
+    backdropClass,
+    backdropStyle,
+    sheetEnterClass,
+    sheetProps,
+    sheetStyle,
+  } = useAnimatedSheet({ open: Boolean(track), onClose: closeAll });
+
   useEffect(() => {
     if (track) {
       void changePlaylists({ type: 'list' }).catch(() => undefined);
     }
   }, [track]);
 
-  if (!track) return null;
+  const activeTrack = track ?? lastTrackRef.current;
+  if (!rendered || !activeTrack) return null;
 
   const handleAdd = async (playlistId: number, playlistName: string) => {
     try {
-      await changePlaylists({ type: 'add', id: playlistId, trackId: track.id });
+      await changePlaylists({ type: 'add', id: playlistId, trackId: activeTrack.id });
       toast.info(`Добавлено в «${playlistName}»`);
-      closeAll();
+      requestClose();
     } catch (error) {
       toast.error('Не удалось добавить в плейлист', error);
     }
@@ -37,11 +53,11 @@ export function AddToPlaylistSheet() {
       const updated = await changePlaylists({ type: 'create', name, mixEnabled: false });
       const created = updated.find((p) => p.name === name) ?? updated[updated.length - 1];
       if (created) {
-        await changePlaylists({ type: 'add', id: created.id, trackId: track.id });
+        await changePlaylists({ type: 'add', id: created.id, trackId: activeTrack.id });
       }
       setNewName('');
       toast.info(`Трек добавлен в новый плейлист «${name}»`);
-      closeAll();
+      requestClose();
     } catch (error) {
       toast.error('Не удалось создать плейлист', error);
     }
@@ -49,19 +65,23 @@ export function AddToPlaylistSheet() {
 
   return (
     <div
-      className="yap-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/70"
-      onClick={closeAll}
+      style={backdropStyle}
+      className={`${backdropClass} fixed inset-0 z-50 flex items-end justify-center bg-black/70`}
+      onClick={() => requestClose()}
     >
       <div
+        {...sheetProps}
+        style={sheetStyle}
         onClick={(e) => e.stopPropagation()}
-        className="yap-sheet-enter flex max-h-[80dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
+        className={`${sheetEnterClass} flex max-h-[80dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px]`}
       >
+        <div className="mx-auto mb-[10px] h-[4px] w-[38px] flex-none rounded-full bg-yap-pill" />
         <div className="mb-[12px] flex items-center justify-between">
           <h2 className="m-0 text-[16px] font-medium text-yap-text">Добавить в плейлист</h2>
           <button
             type="button"
             aria-label="Закрыть"
-            onClick={closeAll}
+            onClick={() => requestClose()}
             className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-yap-muted hover:bg-yap-elevated"
           >
             <IconX size={18} />

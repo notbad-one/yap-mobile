@@ -1,15 +1,27 @@
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { IconX } from '@/components/Icons';
+import { useAnimatedSheet } from '@/hooks/useAnimatedSheet';
 import { invalidateCatalog } from '@/hooks/useLibrary';
-import { useSwipeDown } from '@/hooks/useSwipeDown';
 import { useTrackActionsStore } from '@/stores/trackActionsStore';
+import type { Track } from '@/types/Track';
 import { toast } from '@/utils/toast';
 
 export function TrackEditModal() {
   const track = useTrackActionsStore((s) => s.editTrack);
   const closeAll = useTrackActionsStore((s) => s.closeAll);
-  const { swipeProps, swipeStyle } = useSwipeDown({ onDismiss: closeAll });
+  const lastTrackRef = useRef<Track | null>(track);
+  if (track) lastTrackRef.current = track;
+
+  const {
+    rendered,
+    requestClose,
+    backdropClass,
+    backdropStyle,
+    sheetEnterClass,
+    sheetProps,
+    sheetStyle,
+  } = useAnimatedSheet({ open: Boolean(track), onClose: closeAll });
 
   const [name, setName] = useState('');
   const [artists, setArtists] = useState('');
@@ -33,7 +45,8 @@ export function TrackEditModal() {
     setDiscNumber(track.discNumber ? String(track.discNumber) : '');
   }, [track]);
 
-  if (!track) return null;
+  const activeTrack = track ?? lastTrackRef.current;
+  if (!rendered || !activeTrack) return null;
 
   const handleSave = async (e: Event) => {
     e.preventDefault();
@@ -56,7 +69,7 @@ export function TrackEditModal() {
     setSaving(true);
     try {
       await invoke('library_edit_track', {
-        id: track.id,
+        id: activeTrack.id,
         fields: {
           name: name.trim(),
           artists: parsedArtists,
@@ -77,12 +90,12 @@ export function TrackEditModal() {
           'trackNumber',
           'discNumber',
         ],
-        offsetMs: track.lyricsOffsetMs ?? null,
-        clipOffsetMs: track.clipLyricsOffsetMs ?? null,
+        offsetMs: activeTrack.lyricsOffsetMs ?? null,
+        clipOffsetMs: activeTrack.clipLyricsOffsetMs ?? null,
       });
       invalidateCatalog();
       toast.info('Теги трека сохранены');
-      closeAll();
+      requestClose();
     } catch (error) {
       toast.error('Не удалось сохранить теги', error);
     } finally {
@@ -92,15 +105,16 @@ export function TrackEditModal() {
 
   return (
     <div
-      className="yap-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/70"
-      onClick={closeAll}
+      style={backdropStyle}
+      className={`${backdropClass} fixed inset-0 z-50 flex items-end justify-center bg-black/70`}
+      onClick={() => requestClose()}
     >
       <form
-        {...swipeProps}
-        style={swipeStyle}
+        {...sheetProps}
+        style={sheetStyle}
         onSubmit={(e) => void handleSave(e)}
         onClick={(e) => e.stopPropagation()}
-        className="yap-sheet-enter flex max-h-[88dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px]"
+        className={`${sheetEnterClass} flex max-h-[88dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px]`}
       >
         <div className="mx-auto mb-[10px] h-[4px] w-[38px] flex-none rounded-full bg-yap-pill" />
         <div className="mb-[12px] flex flex-none items-center justify-between">
@@ -108,7 +122,7 @@ export function TrackEditModal() {
           <button
             type="button"
             aria-label="Закрыть"
-            onClick={closeAll}
+            onClick={() => requestClose()}
             className="flex h-[34px] w-[34px] items-center justify-center rounded-full text-yap-muted hover:bg-yap-elevated hover:text-yap-text"
           >
             <IconX size={18} />

@@ -233,6 +233,11 @@ pub enum Action {
         index: usize,
         generation: u64,
     },
+    Move {
+        from: usize,
+        to: usize,
+        generation: u64,
+    },
     Append {
         track: Track,
     },
@@ -1095,6 +1100,24 @@ impl Engine {
                     self.close_preview(false);
                     self.index = index;
                     self.select(0.0, true);
+                }
+            }
+            Action::Move {
+                from,
+                to,
+                generation,
+            } => {
+                if generation == self.snapshot.queue_generation
+                    && from > self.index
+                    && to > self.index
+                    && from < self.order.len()
+                    && to < self.order.len()
+                    && from != to
+                {
+                    let moved = self.order.remove(from);
+                    self.order.insert(to, moved);
+                    self.transitions.prepared = None;
+                    self.queue_changed();
                 }
             }
             Action::Append { track } => {

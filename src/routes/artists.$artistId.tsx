@@ -1,9 +1,10 @@
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router';
 import { useState } from 'preact/hooks';
-import { IconAlbum, IconChevronLeft, IconMore, IconPlay, IconQueue, IconShuffle, IconX } from '@/components/Icons';
+import { IconAlbum, IconChevronLeft, IconMore, IconPlay, IconQueue, IconShuffle } from '@/components/Icons';
 import { TrackArtwork } from '@/components/TrackArtwork';
 import { TrackRow } from '@/components/TrackRow';
 import { VirtualList } from '@/components/VirtualList';
+import { useAnimatedSheet } from '@/hooks/useAnimatedSheet';
 import { useCollectionTracks, useCollections } from '@/hooks/useLibrary';
 import { addTrackToQueue, usePlayerStore } from '@/stores/playerStore';
 import { decodeRouteParam, formatTrackCount } from '@/utils/collections';
@@ -19,6 +20,15 @@ function ArtistDetailPage() {
   const navigate = useNavigate();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const {
+    rendered: menuRendered,
+    requestClose: closeArtistMenu,
+    backdropClass: menuBackdropClass,
+    backdropStyle: menuBackdropStyle,
+    sheetEnterClass: menuSheetEnterClass,
+    sheetProps: menuSheetProps,
+    sheetStyle: menuSheetStyle,
+  } = useAnimatedSheet({ open: menuOpen, onClose: () => setMenuOpen(false) });
   const artists = useCollections('artist')?.data ?? [];
   const albums = useCollections('album')?.data ?? [];
   const decodedId = decodeRouteParam(artistId);
@@ -210,36 +220,30 @@ function ArtistDetailPage() {
         )}
       </section>
 
-      {menuOpen && (
+      {menuRendered && (
         <div
-          className="yap-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/70"
-          onClick={() => setMenuOpen(false)}
+          style={menuBackdropStyle}
+          className={`${menuBackdropClass} fixed inset-0 z-50 flex items-end justify-center bg-black/70`}
+          onClick={() => closeArtistMenu()}
         >
           <div
+            {...menuSheetProps}
+            style={menuSheetStyle}
             onClick={(e) => e.stopPropagation()}
-            className="yap-sheet-enter w-full max-w-[480px] rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[12px]"
+            className={`${menuSheetEnterClass} w-full max-w-[480px] rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[12px]`}
           >
             <div className="mx-auto mb-[10px] h-[4px] w-[36px] rounded-full bg-yap-elevated" />
-            <div className="mb-[12px] flex items-center justify-between">
-              <div className="min-w-0">
-                <p className="m-0 truncate text-[16px] font-medium text-yap-text">{artistName}</p>
-                <p className="m-0 text-[12px] text-yap-muted">{formatTrackCount(tracks.length)}</p>
-              </div>
-              <button
-                type="button"
-                aria-label="Закрыть"
-                onClick={() => setMenuOpen(false)}
-                className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-yap-muted hover:bg-yap-elevated"
-              >
-                <IconX size={18} />
-              </button>
+            <div className="mb-[12px] border-b border-yap-border pb-[12px]">
+              <p className="m-0 truncate text-[16px] font-medium text-yap-text">{artistName}</p>
+              <p className="m-0 mt-[2px] text-[12px] text-yap-muted">{formatTrackCount(tracks.length)}</p>
             </div>
             <div className="flex flex-col gap-[4px]">
               <button
                 type="button"
                 onClick={() => {
-                  setMenuOpen(false);
-                  if (tracks.length > 0) playTrack(tracks[0], tracks);
+                  closeArtistMenu(() => {
+                    if (tracks.length > 0) playTrack(tracks[0], tracks);
+                  });
                 }}
                 className="flex h-[46px] items-center gap-[12px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >
@@ -249,8 +253,7 @@ function ArtistDetailPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setMenuOpen(false);
-                  handleShuffleAll();
+                  closeArtistMenu(() => handleShuffleAll());
                 }}
                 className="flex h-[46px] items-center gap-[12px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >
@@ -260,8 +263,9 @@ function ArtistDetailPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setMenuOpen(false);
-                  void handleQueueAll();
+                  closeArtistMenu(() => {
+                    void handleQueueAll();
+                  });
                 }}
                 className="flex h-[46px] items-center gap-[12px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >
@@ -271,8 +275,9 @@ function ArtistDetailPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setMenuOpen(false);
-                  void navigate({ to: '/albums', search: { artist: artistName } });
+                  closeArtistMenu(() => {
+                    void navigate({ to: '/albums', search: { artist: artistName } });
+                  });
                 }}
                 className="flex h-[46px] items-center gap-[12px] rounded-[12px] px-[10px] text-left text-[15px] text-yap-text hover:bg-yap-hover"
               >

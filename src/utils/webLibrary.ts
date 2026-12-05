@@ -384,6 +384,23 @@ class WebAudioEngine {
     }
   }
 
+  move(from: number, to: number) {
+    if (
+      from > this.index &&
+      to > this.index &&
+      from < this.queue.length &&
+      to < this.queue.length &&
+      from !== to
+    ) {
+      const [moved] = this.queue.splice(from, 1);
+      if (moved) {
+        this.queue.splice(to, 0, moved);
+        this.generation++;
+        this.emit();
+      }
+    }
+  }
+
   toggleShuffle() {
     this.shuffle = !this.shuffle;
     const current = this.queue[this.index];

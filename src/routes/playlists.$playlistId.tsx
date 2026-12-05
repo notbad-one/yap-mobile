@@ -16,6 +16,7 @@ import { Switch } from '@/components/Switch';
 import { TrackArtwork } from '@/components/TrackArtwork';
 import { TrackRow } from '@/components/TrackRow';
 import { VirtualList } from '@/components/VirtualList';
+import { useAnimatedSheet } from '@/hooks/useAnimatedSheet';
 import { useCollectionTracks, useCollections, useTrackPages } from '@/hooks/useLibrary';
 import { addTrackToQueue, playPlaylist, usePlayerStore } from '@/stores/playerStore';
 import { usePlaylistActionsStore } from '@/stores/playlistActionsStore';
@@ -36,6 +37,15 @@ function PlaylistDetailPage() {
   const [editMode, setEditMode] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addSearch, setAddSearch] = useState('');
+  const {
+    rendered: addSheetRendered,
+    requestClose: closeAddSheet,
+    backdropClass: addBackdropClass,
+    backdropStyle: addBackdropStyle,
+    sheetEnterClass: addSheetEnterClass,
+    sheetProps: addSheetProps,
+    sheetStyle: addSheetStyle,
+  } = useAnimatedSheet({ open: addModalOpen, onClose: () => setAddModalOpen(false) });
   const openDetailMenu = usePlaylistActionsStore((s) => s.openDetailMenu);
 
   const numericId = Number(playlistId);
@@ -283,21 +293,25 @@ function PlaylistDetailPage() {
         />
       )}
 
-      {addModalOpen && (
+      {addSheetRendered && (
         <div
-          className="yap-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/70"
-          onClick={() => setAddModalOpen(false)}
+          style={addBackdropStyle}
+          className={`${addBackdropClass} fixed inset-0 z-50 flex items-end justify-center bg-black/70`}
+          onClick={() => closeAddSheet()}
         >
           <div
+            {...addSheetProps}
+            style={addSheetStyle}
             onClick={(e) => e.stopPropagation()}
-            className="yap-sheet-enter flex max-h-[82dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[14px]"
+            className={`${addSheetEnterClass} flex max-h-[82dvh] w-full max-w-[480px] flex-col rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px]`}
           >
+            <div className="mx-auto mb-[10px] h-[4px] w-[38px] flex-none rounded-full bg-yap-pill" />
             <div className="mb-[10px] flex items-center justify-between">
               <h2 className="m-0 text-[16px] font-medium text-yap-text">Добавить треки</h2>
               <button
                 type="button"
                 aria-label="Закрыть"
-                onClick={() => setAddModalOpen(false)}
+                onClick={() => closeAddSheet()}
                 className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-yap-muted hover:bg-yap-elevated"
               >
                 <IconX size={18} />
