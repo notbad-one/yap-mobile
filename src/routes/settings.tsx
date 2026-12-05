@@ -15,6 +15,7 @@ import { Switch } from '@/components/Switch';
 import { TrashModal } from '@/components/TrashModal';
 import { invalidateCatalog } from '@/hooks/useLibrary';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { useUpdaterStore } from '@/stores/updaterStore';
 import type { MetadataSource, ThemeMode, TransitionPreset, VolumeNormalizationLevel } from '@/types/Settings';
 import { geniusDisconnect, geniusError, geniusIsConfigured, geniusSaveToken } from '@/utils/genius';
 import { isTauri } from '@/utils/isTauri';
@@ -82,6 +83,14 @@ function SettingsPage() {
   const resolverMode = useSettingsStore((s) => s.resolverMode ?? 'off');
   const resolverSources = useSettingsStore((s) => s.resolverSources);
   const setResolver = useSettingsStore((s) => s.setResolver);
+
+  const currentVersion = useUpdaterStore((s) => s.currentVersion);
+  const availableUpdate = useUpdaterStore((s) => s.availableUpdate);
+  const updateChecking = useUpdaterStore((s) => s.checking);
+  const updateDownloading = useUpdaterStore((s) => s.downloading);
+  const updateDownloadedBytes = useUpdaterStore((s) => s.downloadedBytes);
+  const updateTotalBytes = useUpdaterStore((s) => s.totalBytes);
+  const checkForUpdates = useUpdaterStore((s) => s.checkForUpdates);
 
   const [scanning, setScanning] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -592,22 +601,55 @@ function SettingsPage() {
       <section className="flex flex-col gap-[14px] rounded-[16px] border border-yap-border bg-yap-surface p-[16px]">
         <h2 className="m-0 text-[16px] font-medium text-yap-text">Прочее</h2>
 
-        <div className="flex items-center justify-between gap-[12px]">
-          <div className="flex items-center gap-[12px]">
-            <IconGithub size={20} className="text-yap-text" />
-            <div>
-              <p className="m-0 text-[14px] font-medium text-yap-text">yap</p>
-              <p className="m-0 text-[12px] text-yap-muted">v0.0.1 · мобильная сборка</p>
+        <div className="flex flex-col gap-[10px]">
+          <div className="flex items-center justify-between gap-[12px]">
+            <div className="flex min-w-0 items-center gap-[12px]">
+              <IconGithub size={20} className="flex-none text-yap-text" />
+              <div className="min-w-0">
+                <p className="m-0 text-[14px] font-medium text-yap-text">yap</p>
+                <p className="m-0 truncate text-[12px] text-yap-muted">
+                  v{currentVersion} · мобильная сборка
+                  {availableUpdate?.hasUpdate ? ` · новая v${availableUpdate.latestVersion}` : ''}
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              disabled={updateChecking || updateDownloading}
+              onClick={() => void checkForUpdates(true)}
+              className="flex h-[34px] flex-none items-center gap-[6px] rounded-full bg-yap-accent px-[14px] text-[13px] font-medium text-white hover:bg-yap-accent-hover disabled:opacity-80"
+            >
+              {updateChecking || updateDownloading ? (
+                <span className="kit-spinner text-[14px]" />
+              ) : (
+                <IconRefresh size={14} />
+              )}
+              <span>Обновить</span>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => toast.info('Установлена актуальная версия')}
-            className="flex h-[34px] items-center gap-[6px] rounded-full bg-yap-accent px-[14px] text-[13px] font-medium text-white hover:bg-yap-accent-hover"
-          >
-            <IconRefresh size={14} />
-            <span>Обновить</span>
-          </button>
+
+          {updateDownloading && (
+            <div className="flex flex-col gap-[4px]">
+              <div className="h-[5px] w-full overflow-hidden rounded-full bg-yap-elevated">
+                <div
+                  className="h-full rounded-full bg-yap-accent transition-[width] duration-150 ease-out"
+                  style={{
+                    width: `${
+                      updateTotalBytes && updateTotalBytes > 0
+                        ? Math.min(100, Math.round((updateDownloadedBytes / updateTotalBytes) * 100))
+                        : 15
+                    }%`,
+                  }}
+                />
+              </div>
+              <span className="text-right text-[11px] text-yap-muted">
+                {(updateDownloadedBytes / (1024 * 1024)).toFixed(1)} МБ
+                {updateTotalBytes
+                  ? ` / ${(updateTotalBytes / (1024 * 1024)).toFixed(1)} МБ (${Math.min(100, Math.round((updateDownloadedBytes / updateTotalBytes) * 100))}%)`
+                  : ''}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-[12px]">

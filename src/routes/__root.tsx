@@ -7,6 +7,7 @@ import { PlaylistMenuSheet } from '@/components/PlaylistMenuSheet';
 import { TabBar } from '@/components/TabBar';
 import { TrackContextSheet } from '@/components/TrackContextSheet';
 import { TrackEditModal } from '@/components/TrackEditModal';
+import { UpdatePrompt } from '@/components/UpdatePrompt';
 import { recordNonPlayerRoute } from '@/utils/playerNavigation';
 
 const CHROME_HIDDEN_PREFIXES = ['/setup', '/player', '/lyrics', '/queue', '/file-info'];
@@ -145,6 +146,7 @@ function RootLayout() {
       <TrackEditModal />
       <AddToPlaylistSheet />
       <PlaylistMenuSheet />
+      <UpdatePrompt />
     </>
   );
 }

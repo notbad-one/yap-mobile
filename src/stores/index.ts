@@ -3,6 +3,7 @@ import { startLibrarySync } from '@/stores/librarySyncStore';
 import { startPlayer } from '@/stores/playerStore';
 import { changePlaylists } from '@/stores/playlistStore';
 import { settingsStoreHandler, useSettingsStore } from '@/stores/settingsStore';
+import { useUpdaterStore } from '@/stores/updaterStore';
 import { geniusIsConfigured } from '@/utils/genius';
 import { isTauri } from '@/utils/isTauri';
 import { registerMusicRoots } from '@/utils/musicFolders';
@@ -54,6 +55,10 @@ export const startStores = async () => {
   ]);
   await startPlayer().catch(() => undefined);
   startLibrarySync();
+  useUpdaterStore.getState().initVersion();
+  window.setTimeout(() => {
+    void useUpdaterStore.getState().checkForUpdates(false);
+  }, 2500);
 };
 
 export { usePlayerStore } from '@/stores/playerStore';

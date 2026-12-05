@@ -14,6 +14,7 @@ mod library;
 mod linux_audio;
 mod lyrica;
 mod track_lyrics;
+mod updater;
 
 pub struct MusicFolders {
     canonical: Arc<Mutex<Vec<PathBuf>>>,
@@ -529,6 +530,8 @@ pub fn run() {
             list_directory,
             default_music_folders,
             set_music_roots,
+            updater::check_app_update,
+            updater::download_app_update,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

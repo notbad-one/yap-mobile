@@ -6,15 +6,19 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
+import java.io.File
 import java.lang.ref.WeakReference
 
 class MainActivity : TauriActivity() {
@@ -68,12 +72,64 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  private var pendingApkPath: String? = null
+
+  private fun launchApkInstaller(apkPath: String): String {
+    return try {
+      val source = File(apkPath)
+      if (!source.exists()) return "error:Файл обновления не найден"
+
+      val cacheRoot = cacheDir.canonicalFile
+      val resolved = source.canonicalFile
+      val targetFile = if (resolved.path.startsWith(cacheRoot.path)) {
+        resolved
+      } else {
+        val dest = File(cacheRoot, "yap-mobile-update.apk")
+        resolved.copyTo(dest, overwrite = true)
+        dest
+      }
+
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+        pendingApkPath = targetFile.absolutePath
+        val intent = Intent(
+          Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+          Uri.parse("package:$packageName")
+        ).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+        return "permission_required"
+      }
+
+      pendingApkPath = null
+      val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", targetFile)
+      val installIntent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, "application/vnd.android.package-archive")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      startActivity(installIntent)
+      "started"
+    } catch (e: Exception) {
+      "error:${e.message ?: "Не удалось запустить установку"}"
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     val isDark = resolveIsDark(savedThemeMode())
     applySystemBars(isDark)
     super.onCreate(savedInstanceState)
     applySystemBars(isDark)
     requestRuntimePermissions()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    val queued = pendingApkPath
+    if (queued != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())) {
+      pendingApkPath = null
+      launchApkInstaller(queued)
+    }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
@@ -126,6 +182,11 @@ class MainActivity : TauriActivity() {
       activity.runOnUiThread {
         activity.applySystemBars(isDark)
       }
+    }
+
+    @JavascriptInterface
+    fun installApk(apkPath: String): String {
+      return activity.launchApkInstaller(apkPath)
     }
   }
 
