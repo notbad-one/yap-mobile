@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { getAnimDuration } from '@/utils/animation';
 
 type SwipeDownOptions = {
   onDismiss: () => void;
@@ -85,7 +86,9 @@ export function useSwipeDown({ onDismiss, threshold = 72, disabled = false }: Sw
           }
         : {
             transform: 'translateY(0px)',
-            transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transition: getAnimDuration(260) > 0
+              ? `transform ${getAnimDuration(260)}ms cubic-bezier(0.22, 1, 0.36, 1)`
+              : 'none',
           },
   };
 }

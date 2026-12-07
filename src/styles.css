@@ -44,6 +44,7 @@
 @layer base {
   :root {
     color-scheme: dark;
+    --yap-anim-scale: 1;
     --yap-background: #050506;
     --yap-surface: #101012;
     --yap-surface-alt: #141418;
@@ -152,6 +153,14 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+  }
+
+  :root[data-anim-speed='off'] *:not(.kit-spinner),
+  :root[data-anim-speed='off'] *::before,
+  :root[data-anim-speed='off'] *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -285,29 +294,29 @@
 }
 
 .yap-page-transition {
-  animation: yap-page-enter 160ms ease-out;
+  animation: yap-page-enter calc(160ms * var(--yap-anim-scale, 1)) ease-out;
 }
 
 .yap-player-transition {
-  animation: yap-player-enter 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: yap-player-enter calc(240ms * var(--yap-anim-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .yap-backdrop-enter {
-  animation: yap-backdrop-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: yap-backdrop-in calc(240ms * var(--yap-anim-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .yap-sheet-enter {
-  animation: yap-sheet-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: yap-sheet-in calc(320ms * var(--yap-anim-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) both;
   will-change: transform, opacity;
 }
 
 .yap-dropdown-enter {
-  animation: yap-dropdown-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: yap-dropdown-in calc(200ms * var(--yap-anim-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) both;
   transform-origin: top right;
 }
 
 .yap-cover-fade {
-  animation: yap-fade-in 200ms ease-out both;
+  animation: yap-fade-in calc(200ms * var(--yap-anim-scale, 1)) ease-out both;
 }
 
 .yap-list-item {
@@ -350,9 +359,9 @@
 }
 
 .yap-toast-in {
-  animation: yap-toast-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: yap-toast-in calc(260ms * var(--yap-anim-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .yap-toast-out {
-  animation: yap-toast-out 220ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: yap-toast-out calc(220ms * var(--yap-anim-scale, 1)) cubic-bezier(0.4, 0, 1, 1) both;
 }

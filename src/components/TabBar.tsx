@@ -6,6 +6,7 @@ import {
   IconTrack,
   IconUser,
 } from '@/components/Icons';
+import { getAnimDuration } from '@/utils/animation';
 
 const tabs = [
   { to: '/tracks', label: 'Треки', Icon: IconTrack },
@@ -30,6 +31,16 @@ export function TabBar() {
             key={to}
             to={to}
             aria-label={label}
+            onClick={(e) => {
+              if (pathname === to || pathname === `${to}/`) {
+                e.preventDefault();
+                const scrollEl = document.querySelector('.mobile-scroll');
+                if (scrollEl) {
+                  const smooth = getAnimDuration(200) > 0;
+                  scrollEl.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
+                }
+              }
+            }}
             className={`flex h-full flex-1 items-center justify-center rounded-[27px] transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
               active
                 ? 'bg-yap-accent text-white'

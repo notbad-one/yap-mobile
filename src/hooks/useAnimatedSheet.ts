@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { getAnimDuration } from '@/utils/animation';
 
 type AnimatedSheetOptions = {
   open: boolean;
@@ -67,9 +68,14 @@ export function useAnimatedSheet({ open, onClose, swipeThreshold = 72 }: Animate
       setSlidOut(false);
       setRendered(true);
       setPhase('enter');
-      enterTimerRef.current = window.setTimeout(() => {
-        setPhase((cur) => (cur === 'enter' ? 'idle' : cur));
-      }, 320);
+      const enterMs = getAnimDuration(320);
+      if (enterMs === 0) {
+        setPhase('idle');
+      } else {
+        enterTimerRef.current = window.setTimeout(() => {
+          setPhase((cur) => (cur === 'enter' ? 'idle' : cur));
+        }, enterMs);
+      }
     } else {
       clearTimers();
       closingRef.current = false;
@@ -89,6 +95,19 @@ export function useAnimatedSheet({ open, onClose, swipeThreshold = 72 }: Animate
       window.clearTimeout(enterTimerRef.current);
       enterTimerRef.current = null;
     }
+    const exitMs = getAnimDuration(EXIT_MS);
+    if (exitMs === 0) {
+      closingRef.current = false;
+      const after = pendingAfterRef.current;
+      pendingAfterRef.current = undefined;
+      setRendered(false);
+      setPhase('idle');
+      setDragY(0);
+      setSlidOut(false);
+      onCloseRef.current();
+      after?.();
+      return;
+    }
     setPhase('closing');
     setSlidOut(false);
     rafRef.current = window.requestAnimationFrame(() => {
@@ -107,7 +126,7 @@ export function useAnimatedSheet({ open, onClose, swipeThreshold = 72 }: Animate
       setSlidOut(false);
       onCloseRef.current();
       after?.();
-    }, EXIT_MS);
+    }, exitMs);
   }, []);
 
   const onTouchStart = (e: TouchEvent) => {
@@ -176,10 +195,12 @@ export function useAnimatedSheet({ open, onClose, swipeThreshold = 72 }: Animate
   const backdropClass = phase === 'enter' ? 'yap-backdrop-enter' : '';
   const sheetEnterClass = phase === 'enter' ? 'yap-sheet-enter' : '';
 
+  const exitMs = getAnimDuration(EXIT_MS);
+  const idleMs = getAnimDuration(180);
   const backdropStyle = isClosing
     ? {
         opacity: slidOut ? 0 : Math.max(0, 1 - dragY / 320),
-        transition: `opacity ${EXIT_MS}ms ease-out`,
+        transition: exitMs > 0 ? `opacity ${exitMs}ms ease-out` : 'none',
       }
     : dragY > 0
       ? { opacity: Math.max(0.25, 1 - dragY / 360) }
@@ -188,7 +209,7 @@ export function useAnimatedSheet({ open, onClose, swipeThreshold = 72 }: Animate
   const sheetStyle = isClosing
     ? {
         transform: slidOut ? 'translate3d(0, 100%, 0)' : `translate3d(0, ${dragY}px, 0)`,
-        transition: `transform ${EXIT_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`,
+        transition: exitMs > 0 ? `transform ${exitMs}ms cubic-bezier(0.32, 0.72, 0, 1)` : 'none',
       }
     : dragY > 0
       ? {
@@ -198,7 +219,7 @@ export function useAnimatedSheet({ open, onClose, swipeThreshold = 72 }: Animate
       : phase === 'idle'
         ? {
             transform: 'translate3d(0, 0, 0)',
-            transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transition: idleMs > 0 ? `transform ${idleMs}ms cubic-bezier(0.22, 1, 0.36, 1)` : 'none',
           }
         : undefined;
 

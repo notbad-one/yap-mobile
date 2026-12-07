@@ -1,4 +1,5 @@
 import {
+  type AnimationSpeed,
   type DownloadBackend,
   type Settings,
   type SoundCloudRipsFormat,
@@ -16,6 +17,7 @@ type SettingsState = Settings & {
   disabledTools: ToolName[];
   setHydrated: (hydrated: boolean) => void;
   setTheme: (theme: Settings['theme']) => void;
+  setAnimationSpeed: (speed: AnimationSpeed) => void;
   setDownloadBackend: (backend: DownloadBackend) => void;
   setSoundCloudRipsFormat: (format: SoundCloudRipsFormat) => void;
   setOnboardingCompleted: (completed: boolean) => void;
@@ -70,6 +72,16 @@ const readThemePreference = (): Settings['theme'] => {
   return 'system';
 };
 
+const readAnimationSpeedPreference = (): AnimationSpeed => {
+  try {
+    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('yap-anim-speed') : null;
+    if (saved === 'off' || saved === 'fast' || saved === 'normal' || saved === 'slow') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'normal';
+};
+
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   hydrated: !isTauri(),
   setHydrated: (hydrated) => set({ hydrated }),
@@ -81,6 +93,15 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       // ignore storage errors
     }
     set({ theme });
+  },
+  animationSpeed: readAnimationSpeedPreference(),
+  setAnimationSpeed: (animationSpeed) => {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('yap-anim-speed', animationSpeed);
+    } catch {
+      // ignore storage errors
+    }
+    set({ animationSpeed });
   },
   onboardingCompleted: readOnboardingFlag(),
   setOnboardingCompleted: (onboardingCompleted) => {

@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router';
 import { useState } from 'preact/hooks';
+import { CollapsibleHeader } from '@/components/CollapsibleHeader';
 import { IconAlbum, IconChevronLeft, IconMore, IconPlay, IconQueue, IconShuffle } from '@/components/Icons';
 import { TrackArtwork } from '@/components/TrackArtwork';
 import { TrackRow } from '@/components/TrackRow';
@@ -70,25 +71,27 @@ function ArtistDetailPage() {
   };
 
   return (
-    <div className="flex flex-col gap-[14px] px-[16px] pb-[16px] pt-[6px]">
-      <div className="flex items-center justify-between">
-        <button
-          type="button"
-          aria-label="Назад"
-          onClick={() => router.history.back()}
-          className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover"
-        >
-          <IconChevronLeft size={20} />
-        </button>
-        <button
-          type="button"
-          aria-label="Дополнительно"
-          onClick={() => setMenuOpen(true)}
-          className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover"
-        >
-          <IconMore size={18} />
-        </button>
-      </div>
+    <div className="flex flex-col gap-[14px] px-[16px] pb-[16px]">
+      <CollapsibleHeader bleedPx={16}>
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            aria-label="Назад"
+            onClick={() => router.history.back()}
+            className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover"
+          >
+            <IconChevronLeft size={20} />
+          </button>
+          <button
+            type="button"
+            aria-label="Дополнительно"
+            onClick={() => setMenuOpen(true)}
+            className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover"
+          >
+            <IconMore size={18} />
+          </button>
+        </div>
+      </CollapsibleHeader>
 
       <div className="flex flex-col items-center gap-[8px] text-center">
         <div className="flex h-[124px] w-[124px] items-center justify-center overflow-hidden rounded-full border border-yap-accent/45 bg-yap-artwork-active">
@@ -199,8 +202,8 @@ function ArtistDetailPage() {
         ) : (
           <VirtualList
             items={tracks}
-            rowHeight={60}
-            gap={4}
+            rowHeight={80}
+            gap={6}
             getKey={(track) => track.path}
             renderItem={(track, idx) => {
               const ext = track.path.split('.').pop()?.toUpperCase();

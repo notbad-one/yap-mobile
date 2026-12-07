@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useMemo, useState } from 'preact/hooks';
+import { CollapsibleHeader } from '@/components/CollapsibleHeader';
 import { SearchBar } from '@/components/SearchBar';
 import { SortDropdown, type SortOption } from '@/components/SortDropdown';
 import { TrackArtwork } from '@/components/TrackArtwork';
@@ -82,23 +83,25 @@ function ArtistsPage() {
   }, [artists, sort, descending]);
 
   return (
-    <div className="flex flex-col gap-[8px] px-[12px] pb-[12px] pt-[4px]">
-      <SearchBar
-        value={search}
-        onChange={setSearch}
-        placeholder="Поиск по исполнителям..."
-        layout={layout}
-        onToggleLayout={() => setLayout(layout === 'list' ? 'grid' : 'list')}
-      />
+    <div className="flex flex-col gap-[8px] px-[12px] pb-[12px]">
+      <CollapsibleHeader>
+        <SearchBar
+          value={search}
+          onChange={setSearch}
+          placeholder="Поиск по исполнителям..."
+          layout={layout}
+          onToggleLayout={() => setLayout(layout === 'list' ? 'grid' : 'list')}
+        />
 
-      <SortDropdown
-        countLabel={formatArtistCount(sorted.length)}
-        value={sort}
-        options={ARTIST_SORT_OPTIONS}
-        onChange={setSort}
-        descending={descending}
-        onToggleDirection={() => setDescending((prev) => !prev)}
-      />
+        <SortDropdown
+          countLabel={formatArtistCount(sorted.length)}
+          value={sort}
+          options={ARTIST_SORT_OPTIONS}
+          onChange={setSort}
+          descending={descending}
+          onToggleDirection={() => setDescending((prev) => !prev)}
+        />
+      </CollapsibleHeader>
 
       {!result ? (
         <div className="flex justify-center py-[48px] text-yap-muted">

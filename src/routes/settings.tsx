@@ -17,6 +17,7 @@ import { invalidateCatalog } from '@/hooks/useLibrary';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useUpdaterStore } from '@/stores/updaterStore';
 import type {
+  AnimationSpeed,
   DownloadBackend,
   MetadataSource,
   SoundCloudRipsFormat,
@@ -38,6 +39,13 @@ const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
   { value: 'system', label: 'Системная' },
   { value: 'light', label: 'Белая' },
   { value: 'dark', label: 'Чёрная' },
+];
+
+const ANIMATION_SPEED_OPTIONS: { value: AnimationSpeed; label: string }[] = [
+  { value: 'off', label: 'Выкл' },
+  { value: 'fast', label: 'Быстрые' },
+  { value: 'normal', label: 'Обычные' },
+  { value: 'slow', label: 'Плавные' },
 ];
 
 const NORM_LEVELS: { value: VolumeNormalizationLevel; label: string }[] = [
@@ -88,6 +96,8 @@ const SOUNDCLOUDRIPS_FORMATS: { value: SoundCloudRipsFormat; label: string }[] =
 function SettingsPage() {
   const theme = useSettingsStore((s) => s.theme);
   const setTheme = useSettingsStore((s) => s.setTheme);
+  const animationSpeed = useSettingsStore((s) => s.animationSpeed ?? 'normal');
+  const setAnimationSpeed = useSettingsStore((s) => s.setAnimationSpeed);
   const downloadBackend = useSettingsStore((s) => s.downloadBackend ?? 'youtube');
   const setDownloadBackend = useSettingsStore((s) => s.setDownloadBackend);
   const soundcloudRipsFormat = useSettingsStore((s) => s.soundcloudRipsFormat ?? 'mp3');
@@ -282,6 +292,32 @@ function SettingsPage() {
               </button>
             );
           })}
+        </div>
+
+        <div className="border-t border-yap-border pt-[10px]">
+          <p className="m-0 text-[14px] font-medium text-yap-text">Скорость анимаций</p>
+          <p className="m-0 mt-[2px] text-[12px] text-yap-muted">
+            Влияет на свайпы, шторки и переходы интерфейса
+          </p>
+          <div className="mt-[8px] grid grid-cols-4 gap-[6px]">
+            {ANIMATION_SPEED_OPTIONS.map((opt) => {
+              const selected = animationSpeed === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setAnimationSpeed(opt.value)}
+                  className={`h-[36px] rounded-[10px] text-[12px] font-medium ${
+                    selected
+                      ? 'bg-yap-accent text-white'
+                      : 'border border-yap-border bg-yap-surface-alt text-yap-muted hover:text-yap-text'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 

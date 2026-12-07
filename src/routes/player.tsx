@@ -17,6 +17,7 @@ import { useSwipeDown } from '@/hooks/useSwipeDown';
 import { useTrackCover } from '@/hooks/useTrackCover';
 import { usePlayerStore } from '@/stores/playerStore';
 import { useTrackActionsStore } from '@/stores/trackActionsStore';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { formatPlaybackTime } from '@/utils/formatPlaybackTime';
 import { getLastLibraryPath } from '@/utils/playerNavigation';
 
@@ -120,7 +121,7 @@ function PlayerPage() {
   const collapse = () => void navigate({ to: getLastLibraryPath(), replace: true });
   const { swipeProps, swipeStyle } = useSwipeDown({ onDismiss: collapse });
   const trackKey = `${queueGeneration}:${queueIndex}:${currentTrackPath ?? ''}`;
-  const { offsetX, animating, horizontalSwipeProps, swipeTrackStyle, consumeDidSwipe } = useHorizontalSwipe({
+  const { offsetX, animating, horizontalSwipeProps, swipeTrackStyle, consumeDidSwipe, triggerSwipe } = useHorizontalSwipe({
     onSwipeLeft: playNext,
     onSwipeRight: playPrevious,
     canSwipeLeft: Boolean(nextTrackPath || currentTrackPath),
@@ -333,7 +334,15 @@ function PlayerPage() {
           <button
             type="button"
             aria-label="Предыдущий трек"
-            onClick={playPrevious}
+            onClick={() => {
+              const { currentTime, prevTrackPath: prevPath } = usePlayerStore.getState();
+              const restart = useSettingsStore.getState().restartOnPrevious;
+              if ((restart && currentTime > 5) || (!prevPath && !currentTrackPath)) {
+                playPrevious();
+              } else {
+                triggerSwipe('right');
+              }
+            }}
             className="flex h-[54px] w-[54px] items-center justify-center rounded-full text-yap-text hover:bg-yap-hover active:scale-90"
           >
             <IconSkipBack size={30} />
@@ -351,7 +360,7 @@ function PlayerPage() {
           <button
             type="button"
             aria-label="Следующий трек"
-            onClick={playNext}
+            onClick={() => triggerSwipe('left')}
             className="flex h-[54px] w-[54px] items-center justify-center rounded-full text-yap-text hover:bg-yap-hover active:scale-90"
           >
             <IconSkipForward size={30} />

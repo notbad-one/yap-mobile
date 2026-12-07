@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { CollapsibleHeader } from '@/components/CollapsibleHeader';
 import { ExternalResultRow } from '@/components/ExternalResultRow';
 import {
   IconCalendar,
@@ -141,23 +142,25 @@ function SearchPage() {
   };
 
   return (
-    <div className="flex flex-col gap-[12px] px-[12px] pb-[16px] pt-[4px]">
-      <SearchBar
-        value={query}
-        onChange={(v) => {
-          setQuery(v);
-          setExternalAttempt(0);
-          if (!v.trim()) setQuickFilter('none');
-        }}
-        placeholder="Поиск по медиатеке и YouTube..."
-        autoFocus
-        onSubmit={() => {
-          commitQuery(query);
-          if (trimmed.length >= 2) {
-            setExternalAttempt((n) => n + 1);
-          }
-        }}
-      />
+    <div className="flex flex-col gap-[12px] px-[12px] pb-[16px]">
+      <CollapsibleHeader>
+        <SearchBar
+          value={query}
+          onChange={(v) => {
+            setQuery(v);
+            setExternalAttempt(0);
+            if (!v.trim()) setQuickFilter('none');
+          }}
+          placeholder="Поиск по медиатеке и YouTube..."
+          autoFocus
+          onSubmit={() => {
+            commitQuery(query);
+            if (trimmed.length >= 2) {
+              setExternalAttempt((n) => n + 1);
+            }
+          }}
+        />
+      </CollapsibleHeader>
 
       {!searching ? (
         <>

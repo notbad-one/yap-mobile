@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { getAnimDuration } from '@/utils/animation';
 
 type HorizontalSwipeOptions = {
   onSwipeLeft: () => void;
@@ -50,6 +51,7 @@ export function useHorizontalSwipe({
   const didSwipeRef = useRef(false);
   const settleTimerRef = useRef<number | null>(null);
   const lockedTimerRef = useRef<number | null>(null);
+  const triggerSwipeRafRef = useRef<number | null>(null);
   const trackKeyRef = useRef<string | null>(trackKey ?? null);
   trackKeyRef.current = trackKey ?? null;
 
@@ -77,6 +79,9 @@ export function useHorizontalSwipe({
       }
       if (lockedTimerRef.current !== null) {
         window.clearTimeout(lockedTimerRef.current);
+      }
+      if (triggerSwipeRafRef.current !== null) {
+        window.cancelAnimationFrame(triggerSwipeRafRef.current);
       }
     };
   }, []);
@@ -153,6 +158,15 @@ export function useHorizontalSwipe({
       const distance = getSlideDistance();
       const targetX = commitNext ? -distance : distance;
       const originKey = trackKeyRef.current;
+      const slideMs = getAnimDuration(170);
+      if (slideMs === 0) {
+        offsetRef.current = 0;
+        setOffsetX(0);
+        setAnimating(false);
+        if (commitNext) onSwipeLeft();
+        else onSwipeRight();
+        return;
+      }
       setAnimating(true);
       offsetRef.current = targetX;
       setOffsetX(targetX);
@@ -176,13 +190,65 @@ export function useHorizontalSwipe({
         }
         if (commitNext) onSwipeLeft();
         else onSwipeRight();
-      }, 170);
+      }, slideMs);
       return;
     }
 
+    setAnimating(getAnimDuration(170) > 0);
+    offsetRef.current = 0;
+    setOffsetX(0);
+  };
+
+  const triggerSwipe = (direction: 'left' | 'right') => {
+    const isNext = direction === 'left';
+    if (isNext ? !canSwipeLeft : !canSwipeRight) return;
+    if (settleTimerRef.current !== null || (lockedFromKey !== null && !trackChangedSinceCommit)) {
+      if (isNext) onSwipeLeft();
+      else onSwipeRight();
+      return;
+    }
+    const slideMs = getAnimDuration(200);
+    if (slideMs === 0) {
+      if (isNext) onSwipeLeft();
+      else onSwipeRight();
+      return;
+    }
+    const distance = getSlideDistance();
+    const targetX = isNext ? -distance : distance;
+    const originKey = trackKeyRef.current;
+    if (triggerSwipeRafRef.current !== null) {
+      window.cancelAnimationFrame(triggerSwipeRafRef.current);
+      triggerSwipeRafRef.current = null;
+    }
     setAnimating(true);
     offsetRef.current = 0;
     setOffsetX(0);
+    triggerSwipeRafRef.current = window.requestAnimationFrame(() => {
+      triggerSwipeRafRef.current = null;
+      offsetRef.current = targetX;
+      setOffsetX(targetX);
+      settleTimerRef.current = window.setTimeout(() => {
+        settleTimerRef.current = null;
+        setAnimating(false);
+        if (originKey !== null) {
+          setLockedFromKey(originKey);
+          if (lockedTimerRef.current !== null) {
+            window.clearTimeout(lockedTimerRef.current);
+          }
+          lockedTimerRef.current = window.setTimeout(() => {
+            lockedTimerRef.current = null;
+            setLockedFromKey(null);
+            offsetRef.current = 0;
+            setOffsetX(0);
+          }, 450);
+        } else {
+          offsetRef.current = 0;
+          setOffsetX(0);
+        }
+        if (isNext) onSwipeLeft();
+        else onSwipeRight();
+      }, slideMs);
+    });
   };
 
   const onTouchStart = (e: TouchEvent) => {
@@ -216,9 +282,13 @@ export function useHorizontalSwipe({
     return true;
   };
 
+  const transitionMs = getAnimDuration(190);
   const swipeTrackStyle = {
     transform: `translate3d(${effectiveOffsetX}px, 0, 0)`,
-    transition: effectiveAnimating ? 'transform 170ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+    transition:
+      effectiveAnimating && transitionMs > 0
+        ? `transform ${transitionMs}ms cubic-bezier(0.22, 1, 0.36, 1)`
+        : 'none',
     willChange: effectiveAnimating || effectiveOffsetX !== 0 ? 'transform' : undefined,
   };
 
@@ -237,5 +307,6 @@ export function useHorizontalSwipe({
     },
     swipeTrackStyle,
     consumeDidSwipe,
+    triggerSwipe,
   };
 }

@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { CollapsibleHeader } from '@/components/CollapsibleHeader';
 import { SearchBar } from '@/components/SearchBar';
 import { SortDropdown, type SortOption } from '@/components/SortDropdown';
 import { TrackRow } from '@/components/TrackRow';
@@ -95,24 +96,26 @@ function TracksPage() {
       : displayTracks.length;
 
   return (
-    <div className="flex flex-col gap-[8px] px-[12px] pb-[10px] pt-[4px]">
-      <SearchBar
-        value={searchText}
-        onChange={setSearchText}
-        placeholder="Поиск по скачанным трекам..."
-        onFocus={() => {
-          if (!searchText) void navigate({ to: '/search' });
-        }}
-      />
+    <div className="flex flex-col gap-[8px] px-[12px] pb-[10px]">
+      <CollapsibleHeader>
+        <SearchBar
+          value={searchText}
+          onChange={setSearchText}
+          placeholder="Поиск по скачанным трекам..."
+          onFocus={() => {
+            if (!searchText) void navigate({ to: '/search' });
+          }}
+        />
 
-      <SortDropdown
-        countLabel={formatTrackCount(countToShow)}
-        value={activeSort}
-        options={TRACK_SORT_OPTIONS}
-        onChange={(next) => setSort(next)}
-        descending={descending}
-        onToggleDirection={toggleDescending}
-      />
+        <SortDropdown
+          countLabel={formatTrackCount(countToShow)}
+          value={activeSort}
+          options={TRACK_SORT_OPTIONS}
+          onChange={(next) => setSort(next)}
+          descending={descending}
+          onToggleDirection={toggleDescending}
+        />
+      </CollapsibleHeader>
 
       {loading && displayTracks.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-[8px] py-[48px] text-yap-muted">
@@ -130,8 +133,8 @@ function TracksPage() {
         <div className="flex flex-col gap-[4px]">
           <VirtualList
             items={displayTracks}
-            rowHeight={60}
-            gap={4}
+            rowHeight={80}
+            gap={6}
             getKey={(track) => track.path}
             renderItem={(track) => (
               <TrackRow

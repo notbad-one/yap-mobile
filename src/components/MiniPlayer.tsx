@@ -53,7 +53,7 @@ export function MiniPlayer() {
   const { coverSrc: nextCoverUrl } = useTrackCover(nextTrackPath ?? undefined, true, 160);
   const { coverSrc: prevCoverUrl } = useTrackCover(prevTrackPath ?? undefined, true, 160);
   const trackKey = `${queueGeneration}:${queueIndex}:${currentTrackPath ?? ''}`;
-  const { offsetX, animating, horizontalSwipeProps, swipeTrackStyle, consumeDidSwipe } = useHorizontalSwipe({
+  const { offsetX, animating, horizontalSwipeProps, swipeTrackStyle, consumeDidSwipe, triggerSwipe } = useHorizontalSwipe({
     onSwipeLeft: playNext,
     onSwipeRight: playPrevious,
     canSwipeLeft: Boolean(nextTrackPath || currentTrackPath),
@@ -190,7 +190,7 @@ export function MiniPlayer() {
             aria-label="Следующий трек"
             onClick={(e) => {
               e.stopPropagation();
-              playNext();
+              triggerSwipe('left');
             }}
             className="flex h-[40px] w-[40px] items-center justify-center rounded-[12px] bg-yap-elevated text-yap-text hover:bg-yap-elevated-hover active:scale-90"
           >

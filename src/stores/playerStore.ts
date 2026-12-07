@@ -71,7 +71,7 @@ type NativeTransitionSettings = Omit<TransitionSettings, 'enabled' | 'mode'> & {
 type AudioTrackPayload = Pick<Track, 'path' | 'replayGainDb'> & Partial<Pick<Track, 'artists' | 'album'>>;
 
 type AudioAction =
-  | { type: 'snapshot' | 'next' | 'previous' | 'toggleShuffle' | 'cycleRepeat' }
+  | { type: 'snapshot' | 'next' | 'previous' | 'toggleShuffle' | 'shuffleQueue' | 'cycleRepeat' }
   | { type: 'append'; track: AudioTrackPayload }
   | { type: 'jump'; index: number; generation: number }
   | { type: 'move'; from: number; to: number; generation: number }
@@ -94,6 +94,7 @@ type PlayerState = {
   shuffle: boolean;
   repeat: RepeatMode;
   toggleShuffle: () => void;
+  shuffleQueue: () => void;
   cycleRepeat: () => void;
   jumpToQueueItem: (index: number, generation: number) => void;
   moveQueueItem: (from: number, to: number, generation: number) => void;
@@ -547,6 +548,7 @@ export const usePlayerStore = create<PlayerState>((_set, get) => {
   shuffle: readShufflePreference(),
   repeat: 'off',
   toggleShuffle: () => (isTauri() ? dispatch({ type: 'toggleShuffle' }) : webAudio.toggleShuffle()),
+  shuffleQueue: () => (isTauri() ? dispatch({ type: 'shuffleQueue' }) : webAudio.shuffleQueue()),
   cycleRepeat: () => (isTauri() ? dispatch({ type: 'cycleRepeat' }) : webAudio.cycleRepeat()),
   jumpToQueueItem: (index, generation) => (isTauri() ? dispatch({ type: 'jump', index, generation }) : webAudio.jump(index)),
   moveQueueItem: (from, to, generation) =>

@@ -442,6 +442,36 @@ class WebAudioEngine {
     this.emit();
   }
 
+  shuffleQueue() {
+    this.shuffle = true;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('yap-shuffle', '1');
+      }
+    } catch {
+      // ignore storage errors
+    }
+    const current = this.queue[this.index];
+    if (current && this.queue.length > 1) {
+      const prevUpcoming = this.queue.slice(this.index + 1).map((t) => t.path);
+      const others = this.queue.filter((_, idx) => idx !== this.index);
+      const shuffled = spotifyShuffle(others, current);
+      if (
+        shuffled.length >= 2 &&
+        shuffled.length === prevUpcoming.length &&
+        shuffled.every((t, i) => t.path === prevUpcoming[i])
+      ) {
+        const last = shuffled[shuffled.length - 1];
+        shuffled[shuffled.length - 1] = shuffled[0];
+        shuffled[0] = last;
+      }
+      this.queue = [current, ...shuffled];
+      this.index = 0;
+      this.generation++;
+    }
+    this.emit();
+  }
+
   cycleRepeat() {
     this.repeat = this.repeat === 'off' ? 'all' : this.repeat === 'all' ? 'one' : 'off';
     this.emit();

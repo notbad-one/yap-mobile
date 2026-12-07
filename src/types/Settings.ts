@@ -29,10 +29,12 @@ export type DownloadBackend = 'youtube' | 'soundcloudrips';
 export type SoundCloudRipsFormat = 'mp3' | 'm4a' | 'flac' | 'wav' | 'opus' | 'ogg' | 'aac' | 'webm';
 export type ToolName = 'yt-dlp' | 'ffmpeg' | 'ommr' | 'lyrica' | 'genius';
 export type ThemeMode = 'system' | 'light' | 'dark';
+export type AnimationSpeed = 'off' | 'fast' | 'normal' | 'slow';
 export type VolumeGestureBinding = { modifiers: number; key: string | null };
 
 export type Settings = {
   theme: ThemeMode;
+  animationSpeed?: AnimationSpeed;
   downloadBackend: DownloadBackend;
   soundcloudRipsFormat: SoundCloudRipsFormat;
   metadataSource: MetadataSource;

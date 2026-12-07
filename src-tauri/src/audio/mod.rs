@@ -250,6 +250,7 @@ pub enum Action {
         path: String,
     },
     ToggleShuffle,
+    ShuffleQueue,
     CycleRepeat,
     Configure {
         volume: f32,
@@ -1166,6 +1167,30 @@ impl Engine {
                 self.snapshot.shuffle = !self.snapshot.shuffle;
                 self.reorder(current);
             }
+            Action::ShuffleQueue => {
+                let current = self.order.get(self.index).copied().unwrap_or(0);
+                self.snapshot.shuffle = true;
+                if self.queue.len() > 1 {
+                    let prev_upcoming: Vec<usize> =
+                        self.order.iter().skip(self.index + 1).copied().collect();
+                    let rest_pool: Vec<usize> =
+                        (0..self.queue.len()).filter(|&i| i != current).collect();
+                    let mut shuffled = spotify_shuffle_indices(
+                        &self.queue,
+                        &rest_pool,
+                        self.queue.get(current),
+                    );
+                    if shuffled.len() >= 2 && shuffled == prev_upcoming {
+                        let last = shuffled.len() - 1;
+                        shuffled.swap(0, last);
+                    }
+                    self.order.clear();
+                    self.order.push(current);
+                    self.order.extend(shuffled);
+                    self.index = 0;
+                    self.queue_changed();
+                }
+            }
             Action::CycleRepeat => {
                 self.snapshot.repeat = match self.snapshot.repeat {
                     RepeatMode::Off => RepeatMode::All,
@@ -1822,5 +1847,40 @@ mod queue_tests {
         assert_eq!(engine.queue[engine.order[1]].path, "c");
         assert_eq!(engine.queue[engine.order[2]].path, "d");
         assert!(engine.snapshot.queue_generation > generation);
+    }
+
+    #[test]
+    fn shuffling_queue_keeps_shuffle_enabled_and_produces_new_upcoming_order() {
+        let mut engine = Engine::new(Arc::default());
+        let list = ["a", "b", "c", "d", "e"]
+            .into_iter()
+            .map(|p| Track::local(p.into(), None))
+            .collect();
+        engine.set_queue(list, 0, false);
+        engine.snapshot.position = 42.5;
+
+        engine.apply(Action::ShuffleQueue);
+        assert!(engine.snapshot.shuffle);
+        assert_eq!(engine.snapshot.position, 42.5);
+        let first_order: Vec<String> = engine
+            .order
+            .iter()
+            .skip(1)
+            .map(|&idx| engine.queue[idx].path.clone())
+            .collect();
+        let gen1 = engine.snapshot.queue_generation;
+
+        engine.apply(Action::ShuffleQueue);
+        assert!(engine.snapshot.shuffle);
+        assert_eq!(engine.snapshot.position, 42.5);
+        assert!(engine.snapshot.queue_generation > gen1);
+        let second_order: Vec<String> = engine
+            .order
+            .iter()
+            .skip(1)
+            .map(|&idx| engine.queue[idx].path.clone())
+            .collect();
+        assert_ne!(second_order, first_order);
+        assert_eq!(engine.current_track().unwrap().path, "a");
     }
 }

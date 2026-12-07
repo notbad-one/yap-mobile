@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   IconChevronDown,
   IconEdit,
@@ -20,6 +20,7 @@ import { useSwipeDown } from '@/hooks/useSwipeDown';
 import { usePlayerStore } from '@/stores/playerStore';
 import { geniusReady, useSettingsStore } from '@/stores/settingsStore';
 import { geniusError, geniusLyrics } from '@/utils/genius';
+import { getAnimDuration } from '@/utils/animation';
 import { isTauri } from '@/utils/isTauri';
 import { getLastLibraryPath } from '@/utils/playerNavigation';
 import { toast } from '@/utils/toast';
@@ -77,7 +78,7 @@ function LyricsPage() {
   const lyricsScrollRef = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<Map<number, HTMLButtonElement | null>>(new Map());
   const manualScrollUntilRef = useRef(0);
-  const prevTrackForScrollRef = useRef<string | null>(null);
+  const centeredOpenKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     setOffsetMs(currentTrack?.lyricsOffsetMs ?? 0);
@@ -129,32 +130,56 @@ function LyricsPage() {
   useEffect(() => {
     lineRefs.current.clear();
     manualScrollUntilRef.current = 0;
-    prevTrackForScrollRef.current = null;
+    centeredOpenKeyRef.current = null;
   }, [currentTrackPath, rawText]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!hasSynced || activeIndex < 0) return;
-    const isTrackChange = prevTrackForScrollRef.current !== currentTrackPath;
-    prevTrackForScrollRef.current = currentTrackPath;
-    if (!isTrackChange && Date.now() < manualScrollUntilRef.current) return;
+    const openKey = `${currentTrackPath ?? ''}|${rawText.length}`;
+    const isInitialPositioning = centeredOpenKeyRef.current !== openKey;
+    if (!isInitialPositioning && Date.now() < manualScrollUntilRef.current) return;
 
-    const container = lyricsScrollRef.current;
-    const lineEl = lineRefs.current.get(activeIndex);
-    if (!container || !lineEl) return;
+    let rafId = 0;
+    const scrollToLine = (instant: boolean): boolean => {
+      const container = lyricsScrollRef.current;
+      const lineEl = lineRefs.current.get(activeIndex);
+      if (!container || !lineEl || container.clientHeight <= 0) return false;
+      const containerRect = container.getBoundingClientRect();
+      const lineRect = lineEl.getBoundingClientRect();
+      const targetTop = Math.max(
+        0,
+        Math.round(
+          container.scrollTop + (lineRect.top - containerRect.top) - (container.clientHeight - lineRect.height) / 2,
+        ),
+      );
+      const useSmooth = !instant && getAnimDuration(200) > 0;
+      if (useSmooth) {
+        container.scrollTo({ top: targetTop, behavior: 'smooth' });
+      } else {
+        container.scrollTop = targetTop;
+      }
+      return true;
+    };
 
-    const containerRect = container.getBoundingClientRect();
-    const lineRect = lineEl.getBoundingClientRect();
-    const targetTop = Math.max(
-      0,
-      Math.round(
-        container.scrollTop + (lineRect.top - containerRect.top) - (container.clientHeight - lineRect.height) / 2,
-      ),
-    );
-    container.scrollTo({
-      top: targetTop,
-      behavior: isTrackChange ? 'auto' : 'smooth',
-    });
-  }, [hasSynced, activeIndex, currentTrackPath]);
+    if (scrollToLine(isInitialPositioning)) {
+      if (isInitialPositioning) {
+        centeredOpenKeyRef.current = openKey;
+        rafId = window.requestAnimationFrame(() => {
+          scrollToLine(true);
+        });
+      }
+    } else {
+      rafId = window.requestAnimationFrame(() => {
+        if (scrollToLine(isInitialPositioning)) {
+          centeredOpenKeyRef.current = openKey;
+        }
+      });
+    }
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [hasSynced, activeIndex, currentTrackPath, rawText]);
 
   const pauseAutoCenter = () => {
     manualScrollUntilRef.current = Date.now() + 3000;
@@ -327,7 +352,7 @@ function LyricsPage() {
               }
             : undefined
         }
-        className="my-[10px] flex min-h-0 flex-1 flex-col overflow-y-auto rounded-[20px] border border-yap-border bg-yap-surface px-[20px] [scrollbar-width:none]"
+        className="my-[10px] flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-[20px] border border-yap-border bg-yap-surface px-[20px] [scrollbar-width:none]"
       >
         {lines.length === 0 ? (
           <div className="my-auto flex flex-col items-center gap-[12px] py-[28px] text-center">
@@ -358,7 +383,7 @@ function LyricsPage() {
           </div>
         ) : (
           <div
-            className={`flex flex-col items-center text-center ${
+            className={`flex w-full min-w-0 flex-col items-center text-center ${
               hasSynced ? 'gap-[22px] py-[32dvh]' : 'gap-[16px] py-[28px]'
             }`}
           >
@@ -379,14 +404,14 @@ function LyricsPage() {
                       commitSeek(currentTrackPath, Math.max(0, line.time - offsetMs / 1000));
                     }
                   }}
-                  className={`m-0 w-full px-[10px] text-center transition-[transform,scale,opacity,color] duration-250 ease-out will-change-[transform,opacity] ${
+                  className={`m-0 w-full max-w-full break-words [overflow-wrap:anywhere] px-[10px] text-center transition-[transform,scale,opacity,color] duration-250 ease-out will-change-[transform,opacity] ${
                     !hasSynced
                       ? 'text-[20px] font-medium leading-[1.45] text-yap-text/90'
                       : isActive
-                        ? 'scale-[1.04] text-[24px] font-bold leading-[1.32] text-yap-text opacity-100'
+                        ? 'scale-100 text-[24px] font-bold leading-[1.32] text-yap-text opacity-100'
                         : isPast
-                          ? 'scale-[0.94] text-[24px] font-bold leading-[1.32] text-yap-muted opacity-45 hover:opacity-85'
-                          : 'scale-[0.95] text-[24px] font-bold leading-[1.32] text-yap-muted opacity-75 hover:opacity-100'
+                          ? 'scale-[0.91] text-[24px] font-bold leading-[1.32] text-yap-muted opacity-45 hover:opacity-85'
+                          : 'scale-[0.93] text-[24px] font-bold leading-[1.32] text-yap-muted opacity-75 hover:opacity-100'
                   }`}
                 >
                   {line.text}

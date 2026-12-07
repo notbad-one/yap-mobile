@@ -30,8 +30,8 @@ type SwipeRemoveState = {
   removing?: boolean;
 };
 
-const ROW_HEIGHT = 60;
-const ROW_GAP = 4;
+const ROW_HEIGHT = 80;
+const ROW_GAP = 6;
 const ROW_STEP = ROW_HEIGHT + ROW_GAP;
 const HOLD_MS = 300;
 const SWIPE_REMOVE_THRESHOLD = 84;
@@ -45,7 +45,8 @@ function QueuePage() {
   const jumpToQueueItem = usePlayerStore((s) => s.jumpToQueueItem);
   const moveQueueItem = usePlayerStore((s) => s.moveQueueItem);
   const removeQueueItem = usePlayerStore((s) => s.removeQueueItem);
-  const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
+  const shuffle = usePlayerStore((s) => s.shuffle);
+  const shuffleQueue = usePlayerStore((s) => s.shuffleQueue);
 
   const [entries, setEntries] = useState<QueueEntry[]>([]);
   const [generation, setGeneration] = useState(queueGeneration);
@@ -387,8 +388,12 @@ function QueuePage() {
             </span>
             <button
               type="button"
-              onClick={toggleShuffle}
-              className="flex h-[30px] items-center gap-[6px] rounded-full border border-yap-border-strong bg-yap-surface-alt px-[10px] text-[12px] font-medium text-yap-text hover:bg-yap-hover"
+              onClick={shuffleQueue}
+              className={`flex h-[30px] items-center gap-[6px] rounded-full border px-[10px] text-[12px] font-medium hover:bg-yap-hover ${
+                shuffle
+                  ? 'border-yap-accent/60 bg-yap-active-row text-yap-accent-light'
+                  : 'border-yap-border-strong bg-yap-surface-alt text-yap-text'
+              }`}
             >
               <IconShuffle size={13} />
               <span>Перемешать</span>
@@ -459,6 +464,7 @@ function QueuePage() {
                         track={track}
                         active={draggingThis}
                         disableContextMenu
+                        enableSwipeToQueue={false}
                         lazyCover={false}
                         onClick={() => {
                           if (suppressClickRef.current) return;

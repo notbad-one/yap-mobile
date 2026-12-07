@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useMemo, useRef, useState } from 'preact/hooks';
+import { CollapsibleHeader } from '@/components/CollapsibleHeader';
 import { IconPlusCircle } from '@/components/Icons';
 import { SearchBar } from '@/components/SearchBar';
 import { SortDropdown, type SortOption } from '@/components/SortDropdown';
@@ -123,35 +124,37 @@ function PlaylistsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-[8px] px-[12px] pb-[12px] pt-[4px]">
-      <SearchBar
-        value={search}
-        onChange={setSearch}
-        placeholder="Поиск по плейлистам..."
-        layout={layout}
-        onToggleLayout={() => setLayout(layout === 'list' ? 'grid' : 'list')}
-      />
+    <div className="flex flex-col gap-[8px] px-[12px] pb-[12px]">
+      <CollapsibleHeader>
+        <SearchBar
+          value={search}
+          onChange={setSearch}
+          placeholder="Поиск по плейлистам..."
+          layout={layout}
+          onToggleLayout={() => setLayout(layout === 'list' ? 'grid' : 'list')}
+        />
 
-      <div className="flex items-center justify-between gap-[8px]">
-        <div className="flex-1">
-          <SortDropdown
-            countLabel={formatPlaylistCount(sorted.length)}
-            value={sort}
-            options={PLAYLIST_SORT_OPTIONS}
-            onChange={setSort}
-            descending={descending}
-            onToggleDirection={() => setDescending((prev) => !prev)}
-          />
+        <div className="flex items-center justify-between gap-[8px]">
+          <div className="flex-1">
+            <SortDropdown
+              countLabel={formatPlaylistCount(sorted.length)}
+              value={sort}
+              options={PLAYLIST_SORT_OPTIONS}
+              onChange={setSort}
+              descending={descending}
+              onToggleDirection={() => setDescending((prev) => !prev)}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setCreating((prev) => !prev)}
+            className="flex h-[32px] items-center gap-[6px] rounded-[8px] bg-yap-accent px-[10px] text-[12px] font-medium text-white hover:bg-yap-accent-hover"
+          >
+            <IconPlusCircle size={14} />
+            <span>Создать</span>
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setCreating((prev) => !prev)}
-          className="flex h-[32px] items-center gap-[6px] rounded-[8px] bg-yap-accent px-[10px] text-[12px] font-medium text-white hover:bg-yap-accent-hover"
-        >
-          <IconPlusCircle size={14} />
-          <span>Создать</span>
-        </button>
-      </div>
+      </CollapsibleHeader>
 
       {creating && (
         <form

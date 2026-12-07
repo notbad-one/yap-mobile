@@ -1,5 +1,6 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { CollapsibleHeader } from '@/components/CollapsibleHeader';
 import {
   IconArrowDown,
   IconArrowUp,
@@ -100,57 +101,59 @@ function PlaylistDetailPage() {
   };
 
   return (
-    <div className="flex flex-col gap-[12px] px-[16px] pb-[16px] pt-[6px]">
-      <div className="flex items-center justify-between">
-        <button
-          type="button"
-          aria-label="Назад"
-          onClick={() => router.history.back()}
-          className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover"
-        >
-          <IconChevronLeft size={20} />
-        </button>
-
-        <div className="flex items-center gap-[8px]">
-          {editMode && (
-            <button
-              type="button"
-              onClick={() => setEditMode(false)}
-              className="h-[34px] rounded-full bg-yap-accent px-[14px] text-[13px] font-medium text-white"
-            >
-              Готово
-            </button>
-          )}
+    <div className="flex flex-col gap-[12px] px-[16px] pb-[16px]">
+      <CollapsibleHeader bleedPx={16}>
+        <div className="flex items-center justify-between">
           <button
             type="button"
-            aria-label="Меню плейлиста"
-            onClick={() =>
-              openDetailMenu({
-                playlist: playlist ?? {
-                  id: playlistId,
-                  name: playlistName,
-                  subtitle: null,
-                  coverPath: tracks[0]?.path ?? null,
-                  duration: tracks.reduce((sum, t) => sum + (t.duration ?? 0), 0),
-                  trackCount: tracks.length,
-                  year: null,
-                  addedAt: null,
-                  firstTrackId: tracks[0]?.id ?? null,
-                },
-                tracks,
-                onAddTracks: () => setAddModalOpen(true),
-                onEditTracks: () => setEditMode((prev) => !prev),
-                onDeleted: () => router.history.back(),
-              })
-            }
-            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-yap-surface/65 text-yap-text hover:bg-yap-hover"
+            aria-label="Назад"
+            onClick={() => router.history.back()}
+            className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover"
           >
-            <IconMore size={18} />
+            <IconChevronLeft size={20} />
           </button>
-        </div>
-      </div>
 
-      <SearchBar value={search} onChange={setSearch} placeholder="Поиск в плейлисте" />
+          <div className="flex items-center gap-[8px]">
+            {editMode && (
+              <button
+                type="button"
+                onClick={() => setEditMode(false)}
+                className="h-[34px] rounded-full bg-yap-accent px-[14px] text-[13px] font-medium text-white"
+              >
+                Готово
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Меню плейлиста"
+              onClick={() =>
+                openDetailMenu({
+                  playlist: playlist ?? {
+                    id: playlistId,
+                    name: playlistName,
+                    subtitle: null,
+                    coverPath: tracks[0]?.path ?? null,
+                    duration: tracks.reduce((sum, t) => sum + (t.duration ?? 0), 0),
+                    trackCount: tracks.length,
+                    year: null,
+                    addedAt: null,
+                    firstTrackId: tracks[0]?.id ?? null,
+                  },
+                  tracks,
+                  onAddTracks: () => setAddModalOpen(true),
+                  onEditTracks: () => setEditMode((prev) => !prev),
+                  onDeleted: () => router.history.back(),
+                })
+              }
+              className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-yap-surface/65 text-yap-text hover:bg-yap-hover"
+            >
+              <IconMore size={18} />
+            </button>
+          </div>
+        </div>
+
+        <SearchBar value={search} onChange={setSearch} placeholder="Поиск в плейлисте" />
+      </CollapsibleHeader>
 
       <div className="flex flex-col items-center gap-[12px] pt-[4px]">
         <TrackArtwork
@@ -239,7 +242,7 @@ function PlaylistDetailPage() {
       ) : (
         <VirtualList
           items={filteredTracks}
-          rowHeight={60}
+          rowHeight={80}
           gap={6}
           listClassName="flex flex-col gap-[6px]"
           getKey={(track) => track.path}
