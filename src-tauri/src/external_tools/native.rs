@@ -819,15 +819,19 @@ pub(crate) async fn download_soundcloudrips(
 
 pub(crate) async fn download_youtube_preview(
     video_id: &str,
+    cache_dir: &Path,
     max_bytes: u64,
 ) -> Result<TempPath, YtDlpError> {
+    tokio::fs::create_dir_all(cache_dir)
+        .await
+        .map_err(|_| YtDlpError::PreviewFailed)?;
     let client = http_client()?;
     let player = fetch_youtube_player(client, video_id).await?;
     let stream = player.stream.ok_or(YtDlpError::PreviewFailed)?;
     let (file, path) = tempfile::Builder::new()
         .prefix("yap-preview-")
         .suffix(&format!(".{}", stream.ext))
-        .tempfile()
+        .tempfile_in(cache_dir)
         .map_err(|_| YtDlpError::PreviewFailed)?
         .into_parts();
     drop(file);

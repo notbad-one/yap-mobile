@@ -105,7 +105,11 @@
   html,
   body,
   #root {
+    position: fixed;
+    inset: 0;
+    width: 100%;
     height: 100%;
+    overflow: hidden;
     margin: 0;
     background: var(--yap-background);
     color: var(--yap-text);
@@ -157,7 +161,7 @@
   flex-direction: column;
   width: 100%;
   max-width: 480px;
-  height: 100dvh;
+  height: 100%;
   margin-inline: auto;
   background: var(--yap-background);
   overflow: hidden;
@@ -186,6 +190,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   scrollbar-width: none;
 }
 

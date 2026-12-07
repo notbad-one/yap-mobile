@@ -59,9 +59,11 @@ const enrichDownloadedTrack = async (track: Track) => {
     });
     if (updated) {
       invalidateCatalog();
+      toast.info('Метаданные и обложка трека обновлены');
     }
   } catch (error) {
     logError('Automatic metadata lookup for downloaded track failed', error);
+    toast.error('Не удалось подтянуть теги трека', error);
   }
 };
 

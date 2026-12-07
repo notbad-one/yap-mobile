@@ -68,7 +68,7 @@ export function TrackEditModal() {
 
     setSaving(true);
     try {
-      await invoke('library_edit_track', {
+      const wroteFile = await invoke<boolean>('library_edit_track', {
         id: activeTrack.id,
         fields: {
           name: name.trim(),
@@ -94,7 +94,11 @@ export function TrackEditModal() {
         clipOffsetMs: activeTrack.clipLyricsOffsetMs ?? null,
       });
       invalidateCatalog();
-      toast.info('Теги трека сохранены');
+      toast.info(
+        wroteFile
+          ? 'Теги сохранены в файл и медиатеку'
+          : 'Теги сохранены в медиатеке (файл защищён от записи или формат без тегов)',
+      );
       requestClose();
     } catch (error) {
       toast.error('Не удалось сохранить теги', error);

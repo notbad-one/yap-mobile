@@ -1,6 +1,6 @@
 use std::{path::Path, process::Stdio, time::Duration};
 
-use tauri::State;
+use tauri::{Manager, State};
 use tempfile::TempPath;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -31,17 +31,22 @@ pub(crate) async fn preview_yt_dlp(
             if !super::enabled::tool_enabled(&app, super::install::Tool::YtDlp) {
                 return Err(YtDlpError::Disabled);
             }
+            let preview_dir = app
+                .path()
+                .app_cache_dir()
+                .map(|dir| dir.join("preview"))
+                .map_err(|_| YtDlpError::PreviewFailed)?;
             #[cfg(target_os = "android")]
             {
-                super::native::download_youtube_preview(&video_id, AUDIO_LIMIT).await
+                super::native::download_youtube_preview(&video_id, &preview_dir, AUDIO_LIMIT).await
             }
             #[cfg(not(target_os = "android"))]
             {
                 let url = source_video_url(&video_id)?;
                 match installed_yt_dlp(&app).await {
-                    Ok(path) => download_preview(&path.path, &url).await,
+                    Ok(path) => download_preview(&path.path, &url, &preview_dir).await,
                     Err(YtDlpError::Missing) => {
-                        super::native::download_youtube_preview(&video_id, AUDIO_LIMIT).await
+                        super::native::download_youtube_preview(&video_id, &preview_dir, AUDIO_LIMIT).await
                     }
                     Err(error) => Err(error),
                 }
@@ -63,10 +68,17 @@ pub(crate) async fn preview_yt_dlp(
     result
 }
 
-async fn download_preview(executable: &Path, url: &str) -> Result<TempPath, YtDlpError> {
+async fn download_preview(
+    executable: &Path,
+    url: &str,
+    cache_dir: &Path,
+) -> Result<TempPath, YtDlpError> {
+    tokio::fs::create_dir_all(cache_dir)
+        .await
+        .map_err(|_| YtDlpError::PreviewFailed)?;
     let (file, path) = tempfile::Builder::new()
         .prefix("yap-preview-")
-        .tempfile()
+        .tempfile_in(cache_dir)
         .map_err(|_| YtDlpError::PreviewFailed)?
         .into_parts();
     let mut file = tokio::fs::File::from_std(file);

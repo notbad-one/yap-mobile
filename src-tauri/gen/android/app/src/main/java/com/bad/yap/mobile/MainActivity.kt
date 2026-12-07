@@ -20,7 +20,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import org.json.JSONArray
 import java.io.File
 import java.lang.ref.WeakReference
@@ -198,6 +200,14 @@ class MainActivity : TauriActivity() {
     applySystemBars(isDark)
     super.onCreate(savedInstanceState)
     applySystemBars(isDark)
+    val contentView = findViewById<android.view.View>(android.R.id.content)
+    ViewCompat.setOnApplyWindowInsetsListener(contentView) { view, insets ->
+      val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+      if (view.paddingBottom != imeBottom) {
+        view.setPadding(0, 0, 0, imeBottom)
+      }
+      insets
+    }
     requestRuntimePermissions()
   }
 

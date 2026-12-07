@@ -209,7 +209,7 @@ async fn save(
     id: i64,
     fields: Option<(Fields, Vec<Field>)>,
     offsets: LyricsOffsets,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     if [offsets.track, offsets.clip]
         .into_iter()
         .flatten()
@@ -235,13 +235,13 @@ async fn save(
         .transpose()?
         .filter(|values| !values.is_empty());
     if fields.is_none() && offsets.track.is_none() && offsets.clip.is_none() {
-        return Ok(());
+        return Ok(false);
     }
     let writer = library.lock_catalog_writer().await;
     let database = library.database_path().to_owned();
     let lyrics_changed = offsets.track.is_some();
     let invalidate_cover = fields.is_some();
-    let path = tauri::async_runtime::spawn_blocking(move || -> LibraryResult<String> {
+    let (path, wrote_file) = tauri::async_runtime::spawn_blocking(move || -> LibraryResult<(String, bool)> {
         let _writer = writer;
         let mut db = connect(&database)?;
         let tx = db.transaction()?;
@@ -261,6 +261,7 @@ async fn save(
         } else {
             None
         };
+        let wrote_file = updated_stamp.is_some();
         if let Some((stamp, size)) = updated_stamp {
             tx.execute(
                 "UPDATE track SET metadata=?2, stamp=?3, size=?4 WHERE id=?1",
@@ -275,7 +276,7 @@ async fn save(
         }
         tx.execute("UPDATE catalog_state SET revision=revision+1", [])?;
         tx.commit()?;
-        Ok(path)
+        Ok((path, wrote_file))
     }).await.map_err(|err| err.to_string())?.map_err(user_error)?;
     if lyrics_changed {
         app.state::<crate::audio::AudioEngine>()
@@ -287,7 +288,7 @@ async fn save(
         }
     }
     let _ = app.emit("library:metadata", ());
-    Ok(())
+    Ok(wrote_file)
 }
 
 #[tauri::command]
@@ -299,7 +300,7 @@ pub(crate) async fn library_edit_track(
     changed: Vec<Field>,
     offset_ms: Option<i32>,
     clip_offset_ms: Option<i32>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     save(
         &app,
         &state,
@@ -332,6 +333,7 @@ pub(crate) async fn library_set_lyrics_offset(
         },
     )
     .await
+    .map(|_| ())
 }
 
 #[cfg(test)]

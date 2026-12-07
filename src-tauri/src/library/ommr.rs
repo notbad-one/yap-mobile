@@ -268,6 +268,14 @@ impl Worker {
                                     let overwrite_identity = source_video_id.is_some() && !found;
                                     found = true;
                                     track.apply(&mut tags, &mut date_origin, overwrite_identity);
+                                    if download.is_some()
+                                        && tags.album.is_some()
+                                        && !tags.artists.is_empty()
+                                        && tags.release_date.is_some()
+                                        && tags.cover_url.is_some()
+                                    {
+                                        break;
+                                    }
                                 }
                                 Ok(None) => attempts.push(Attempt::new(
                                     source,
