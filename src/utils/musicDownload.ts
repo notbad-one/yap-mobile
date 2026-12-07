@@ -1,7 +1,9 @@
+import { invoke } from '@tauri-apps/api/core';
 import { create } from 'zustand';
 import { invalidateCatalog } from '@/hooks/useLibrary';
 import { usePlayerStore } from '@/stores/playerStore';
-import { useSettingsStore } from '@/stores/settingsStore';
+import { metadataResolverConfig, useSettingsStore } from '@/stores/settingsStore';
+import type { Track } from '@/types/Track';
 import { toast } from '@/utils/toast';
 import {
   cancelYtDlpDownload,
@@ -46,6 +48,20 @@ const phaseLabel = (progress: MusicDownloadProgress) => {
 
 export const formatDownloadProgress = phaseLabel;
 
+const enrichDownloadedTrack = async (track: Track) => {
+  const { metadataSource } = useSettingsStore.getState();
+  if (metadataSource === 'off') return;
+  try {
+    await invoke('library_enrich_download', {
+      trackId: track.id,
+      resolver: metadataResolverConfig(),
+    });
+    invalidateCatalog();
+  } catch {
+    // Metadata enrichment for a newly downloaded track is best-effort.
+  }
+};
+
 export const downloadAndPlayMusic = async (
   result: MusicSearchResult,
   playlistTracks?: import('@/types/Track').Track[],
@@ -80,6 +96,7 @@ export const downloadAndPlayMusic = async (
     usePlayerStore
       .getState()
       .playTrack(downloaded.track, playlistTracks ?? [downloaded.track]);
+    void enrichDownloadedTrack(downloaded.track);
     toast.info(
       downloaded.alreadyPresent ? 'Трек уже был в медиатеке' : `Трек «${downloaded.track.name}» скачан`,
     );

@@ -251,22 +251,23 @@ fn remove_expired(db: &Connection) -> LibraryResult<()> {
 fn purge(db: &Connection, id: Option<i64>, expiry: Option<i64>) -> LibraryResult<usize> {
     let rows = {
         let mut stmt = db.prepare(
-            "SELECT b.id, t.path, b.directory, EXISTS (SELECT 1 FROM source WHERE track_id=t.id)
+            "SELECT b.id, b.track_id, t.path, b.directory, EXISTS (SELECT 1 FROM source WHERE track_id=t.id)
              FROM track_trash b JOIN track t ON t.id=b.track_id
              WHERE (?1 IS NULL OR b.id=?1) AND (?2 IS NULL OR b.removed_at <= unixepoch()-?2)",
         )?;
         let rows = stmt.query_map(params![id, expiry], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
-                row.get::<_, String>(1)?,
+                row.get::<_, i64>(1)?,
                 row.get::<_, String>(2)?,
-                row.get::<_, bool>(3)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, bool>(4)?,
             ))
         })?;
         rows.collect::<rusqlite::Result<Vec<_>>>()?
     };
     let mut failed = 0;
-    for (id, path, directory, active) in rows {
+    for (id, track_id, path, directory, active) in rows {
         let path_ref = Path::new(&path);
         let result = (|| -> io::Result<bool> {
             if directory.is_empty() {
@@ -299,6 +300,13 @@ fn purge(db: &Connection, id: Option<i64>, expiry: Option<i64>) -> LibraryResult
         match result {
             Ok(true) => {
                 db.execute("DELETE FROM track_trash WHERE id=?1", [id])?;
+                if !active {
+                    db.execute(
+                        "DELETE FROM external_download WHERE track_id=?1
+                         AND NOT EXISTS (SELECT 1 FROM source WHERE track_id=?1)",
+                        [track_id],
+                    )?;
+                }
             }
             Ok(false) => failed += 1,
             Err(error) => {

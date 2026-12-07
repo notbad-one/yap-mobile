@@ -29,7 +29,7 @@ impl Sources {
             None
         };
         let mut order = Vec::new();
-        for source in [primary, Ommr, Genius, MusicBrainz, Itunes] {
+        for source in [primary, Ommr, Genius, Itunes, MusicBrainz] {
             let available = match source {
                 Ommr => !matches!(&ommr, Ok(None)),
                 Genius => token.is_some(),
@@ -146,7 +146,8 @@ impl Sources {
             }
             MetadataSource::Itunes => {
                 wait(next, &available, Duration::from_millis(3100)).await?;
-                let term = format!("{} {}", input.artist, input.title);
+                let query_title = strip_feat(&input.title);
+                let term = format!("{} {}", input.artist, query_title);
                 let response: ItunesResults = self
                     .read(
                         self.client
@@ -259,6 +260,19 @@ async fn wait(
     Ok(())
 }
 
+fn strip_feat(text: &str) -> &str {
+    let lower = text.to_ascii_lowercase();
+    for sep in [" (feat.", " (ft.", " [feat.", " [ft.", " feat.", " ft."] {
+        if let Some(pos) = lower.find(sep) {
+            let trimmed = text[..pos].trim();
+            if !trimmed.is_empty() {
+                return trimmed;
+            }
+        }
+    }
+    text
+}
+
 fn matches_identity(track: &Track, input: &Lookup) -> bool {
     let normalization = |text: &str| {
         text.chars()
@@ -266,12 +280,43 @@ fn matches_identity(track: &Track, input: &Lookup) -> bool {
             .flat_map(char::to_lowercase)
             .collect::<String>()
     };
-    normalization(&track.title) == normalization(&input.title)
-        && track.artists.as_ref().is_some_and(|artists| {
-            artists
-                .iter()
-                .any(|artist| normalization(&artist.name) == normalization(&input.artist))
+    let track_title = normalization(&track.title);
+    let input_title = normalization(&input.title);
+    let base_track_title = normalization(strip_feat(&track.title));
+    let base_input_title = normalization(strip_feat(&input.title));
+    let title_matches = (!input_title.is_empty() && track_title == input_title)
+        || (!base_input_title.is_empty() && base_track_title == base_input_title);
+
+    let artist_matches = track.artists.as_ref().is_some_and(|artists| {
+        let mut expected = vec![normalization(&input.artist)];
+        for candidate in &input.artists {
+            let norm = normalization(candidate);
+            if !norm.is_empty() && !expected.contains(&norm) {
+                expected.push(norm);
+            }
+        }
+        expected.retain(|item| !item.is_empty());
+        artists.iter().any(|artist| {
+            let norm = normalization(&artist.name);
+            if norm.is_empty() {
+                return false;
+            }
+            if expected.iter().any(|item| *item == norm) {
+                return true;
+            }
+            artist
+                .name
+                .split([',', ';', '&'])
+                .map(normalization)
+                .any(|part| !part.is_empty() && expected.iter().any(|item| *item == part))
+                || expected.iter().any(|item| {
+                    item.chars().count() >= 3 && (norm.contains(item) || item.contains(&norm))
+                })
         })
+    });
+
+    title_matches
+        && artist_matches
         && (input.duration.is_none()
             || track.duration_ms.is_none()
             || track.matches_duration(input.duration))
@@ -317,7 +362,9 @@ struct ItunesTrack {
     track_name: String,
     artist_name: String,
     collection_name: String,
+    collection_artist_name: Option<String>,
     release_date: String,
+    artwork_url100: Option<String>,
     track_time_millis: Option<u64>,
     track_number: Option<u32>,
     disc_number: Option<u32>,
@@ -326,6 +373,10 @@ struct ItunesTrack {
 
 impl From<ItunesTrack> for Track {
     fn from(song: ItunesTrack) -> Self {
+        let images = song
+            .artwork_url100
+            .filter(|url| !url.trim().is_empty())
+            .map(|url| vec![Artwork { url }]);
         Self {
             title: song.track_name,
             artists: Some(vec![Artist {
@@ -333,8 +384,10 @@ impl From<ItunesTrack> for Track {
             }]),
             album: Some(Album {
                 title: song.collection_name,
+                images: images.clone(),
                 ..Album::default()
             }),
+            album_artist: song.collection_artist_name.filter(|v| !v.trim().is_empty()),
             release_date: song
                 .release_date
                 .split('T')
@@ -345,6 +398,7 @@ impl From<ItunesTrack> for Track {
             track_number: song.track_number,
             disc_number: song.disc_number,
             genres: Some(vec![song.primary_genre_name]),
+            images,
             ..Self::default()
         }
     }
@@ -494,5 +548,35 @@ mod tests {
         assert_eq!(tags.release_date.as_deref(), Some("2001-03-12"));
         assert_eq!(tags.genres, ["electronic"]);
         assert_eq!(tags.isrc.as_deref(), Some("GBDUW0000065"));
+    }
+
+    #[test]
+    fn matches_feat_variants_and_multi_artist_credits_without_matching_remixes() {
+        let input = Lookup {
+            title: "Despacito ft. Daddy Yankee".into(),
+            artist: "Luis Fonsi".into(),
+            artists: vec!["Luis Fonsi".into(), "LuisFonsiVEVO".into()],
+            album: String::new(),
+            reference: None,
+            duration: Some(229.0),
+        };
+        let matched = Track {
+            title: "Despacito (feat. Daddy Yankee)".into(),
+            artists: Some(vec![Artist {
+                name: "Luis Fonsi & Daddy Yankee".into(),
+            }]),
+            duration_ms: Some(229000),
+            ..Track::default()
+        };
+        let remix = Track {
+            title: "Despacito (Remix)".into(),
+            artists: Some(vec![Artist {
+                name: "Luis Fonsi & Daddy Yankee".into(),
+            }]),
+            duration_ms: Some(229000),
+            ..Track::default()
+        };
+        assert!(matches_identity(&matched, &input));
+        assert!(!matches_identity(&remix, &input));
     }
 }

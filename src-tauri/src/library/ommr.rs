@@ -260,7 +260,7 @@ impl Worker {
                                         track.catalogs.clone(),
                                     ));
                                     found = true;
-                                    track.fill(&mut tags, &mut date_origin);
+                                    track.apply(&mut tags, &mut date_origin, source_video_id.is_some());
                                 }
                                 Ok(None) => attempts.push(Attempt::new(
                                     source,
@@ -298,7 +298,7 @@ impl Worker {
                             super::edits::apply(&connect(database)?, &path, &mut tags)?;
                             artwork.clone_from(&tags.cover_url);
                             let metadata = serde_json::to_string(&tags)?;
-                            if metadata != original {
+                            if metadata != original || download.is_some() {
                                 changed.push((id, path, original, metadata, tags));
                                 "updated"
                             } else {
@@ -425,7 +425,7 @@ async fn publish(
     current: &(impl Fn() -> bool + Sync),
     rows: Vec<ResolvedRow>,
     statuses: Vec<(i64, &'static str, Vec<Attempt>)>,
-    rebuild_on_update: bool,
+    write_to_file: bool,
 ) -> LibraryResult<()> {
     if rows.is_empty() && statuses.is_empty() {
         return Ok(());
@@ -435,24 +435,108 @@ async fn publish(
         return Ok(());
     }
     let mut db = connect(database)?;
+    let mut file_stamps = std::collections::HashMap::new();
+    if write_to_file {
+        for (id, path, _, _, tags) in &rows {
+            let resolved_cover = tags.cover_url.as_deref().and_then(|url| {
+                db.query_row(
+                    "SELECT bytes FROM resolver_artwork WHERE url=?1",
+                    [url],
+                    |row| row.get::<_, Vec<u8>>(0),
+                )
+                .optional()
+                .ok()
+                .flatten()
+            });
+            let cover_bytes = resolved_cover.clone().or_else(|| {
+                db.query_row(
+                    "SELECT cover FROM external_download WHERE track_id=?1",
+                    [*id],
+                    |row| row.get::<_, Option<Vec<u8>>>(0),
+                )
+                .optional()
+                .ok()
+                .flatten()
+                .flatten()
+            });
+            let single_genre: Vec<String>;
+            let genres = if !tags.genres.is_empty() {
+                tags.genres.as_slice()
+            } else if let Some(genre) = tags.genre.as_deref().filter(|g| !g.trim().is_empty()) {
+                single_genre = vec![genre.to_owned()];
+                single_genre.as_slice()
+            } else {
+                &[]
+            };
+            let release_type = if tags.is_single == Some(true) {
+                Some("single")
+            } else if tags.is_ep {
+                Some("ep")
+            } else if tags.is_single == Some(false) {
+                Some("album")
+            } else {
+                None
+            };
+            let write_payload = crate::external_tools::downloads::AudioTagWrite {
+                title: &tags.name,
+                artists: &tags.artists,
+                album: tags.album.as_deref(),
+                album_artist: tags.album_artist.as_deref(),
+                release_date: tags.release_date.as_deref(),
+                year: tags.year,
+                track_number: tags.track_number,
+                disc_number: tags.disc_number,
+                genres,
+                isrc: tags.isrc.as_deref(),
+                release_type,
+            };
+            let track_path = Path::new(path);
+            if crate::external_tools::downloads::write_audio_tags(
+                track_path,
+                &write_payload,
+                cover_bytes.as_deref(),
+                resolved_cover.is_some(),
+            ) {
+                if let Ok(meta) = std::fs::metadata(track_path) {
+                    let stamp = meta
+                        .modified()
+                        .ok()
+                        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                        .map(|time| time.as_nanos().to_string())
+                        .unwrap_or_default();
+                    if let Ok(size) = i64::try_from(meta.len()) {
+                        file_stamps.insert(*id, (stamp, size));
+                    }
+                }
+            }
+        }
+    }
     let tx = db.transaction()?;
     for (id, status, attempts) in &statuses {
         write_log(&tx, *id, status, attempts)?;
     }
     let mut updated = false;
     for (id, path, original, metadata, tags) in rows {
-        if tx.execute(
-            "UPDATE track SET metadata=?2 WHERE id=?1 AND metadata=?3
-             AND EXISTS (SELECT 1 FROM source WHERE track_id=track.id)",
-            params![id, metadata, original],
-        )? > 0
-        {
+        let changed = if let Some((stamp, size)) = file_stamps.get(&id) {
+            tx.execute(
+                "UPDATE track SET metadata=?2, stamp=?4, size=?5 WHERE id=?1 AND metadata=?3
+                 AND EXISTS (SELECT 1 FROM source WHERE track_id=track.id)",
+                params![id, metadata, original, stamp, size],
+            )? > 0
+        } else {
+            tx.execute(
+                "UPDATE track SET metadata=?2 WHERE id=?1 AND metadata=?3
+                 AND EXISTS (SELECT 1 FROM source WHERE track_id=track.id)",
+                params![id, metadata, original],
+            )? > 0
+        };
+        if changed {
             queries::index(&tx, id, &path, &tags)?;
             updated = true;
         }
     }
     if updated {
-        if rebuild_on_update {
+        if write_to_file {
             super::versions::rebuild(&tx)?;
         }
         tx.execute("UPDATE catalog_state SET revision=revision+1", [])?;
@@ -505,27 +589,78 @@ struct Lookup {
     duration: Option<f64>,
 }
 
+fn strip_lookup_noise(mut value: &str) -> &str {
+    value = value.trim();
+    loop {
+        let label = value
+            .strip_suffix(')')
+            .and_then(|text| text.rsplit_once('('))
+            .or_else(|| value.strip_suffix(']').and_then(|text| text.rsplit_once('[')))
+            .or_else(|| value.rsplit_once(" | "));
+        let Some((head, tag)) = label else {
+            break;
+        };
+        let lower = tag.trim().to_lowercase();
+        let is_noise = matches!(
+            lower.as_str(),
+            "official music video"
+                | "official video"
+                | "official audio"
+                | "official lyric video"
+                | "official lyrics video"
+                | "official visualizer"
+                | "official hd video"
+                | "music video"
+                | "lyric video"
+                | "lyrics video"
+                | "lyrics"
+                | "lyric"
+                | "visualizer"
+                | "audio"
+                | "4k remaster"
+                | "4k"
+                | "hd"
+                | "hq"
+                | "explicit"
+                | "clean"
+                | "официальный клип"
+                | "официальное видео"
+                | "официальное аудио"
+        );
+        if head.trim().is_empty() || !is_noise {
+            break;
+        }
+        value = head.trim_end();
+    }
+    value
+}
+
+fn split_title_artist(value: &str) -> Option<(&str, &str)> {
+    [" - ", " — ", " – "]
+        .into_iter()
+        .filter_map(|sep| value.split_once(sep))
+        .min_by_key(|(artist, _)| artist.len())
+        .filter(|(artist, title)| {
+            !artist.trim().is_empty()
+                && !title.trim().is_empty()
+                && !artist.trim().chars().all(|c| c.is_ascii_digit())
+        })
+}
+
 impl Lookup {
     fn new(tags: &Tags, path: &Path, source_video_id: Option<&str>) -> Self {
         let filename = path
             .file_stem()
             .and_then(|stem| stem.to_str())
             .unwrap_or("");
-        let guessed = filename.split_once(" - ").filter(|(artist, _)| {
-            !artist.trim().is_empty() && !artist.trim().chars().all(|c| c.is_ascii_digit())
-        });
-        let artist = tags
-            .artists
-            .iter()
-            .find(|name| !name.trim().is_empty())
-            .map(String::as_str)
-            .or_else(|| {
-                tags.album_artist
-                    .as_deref()
-                    .filter(|name| !name.trim().is_empty())
-            })
-            .or_else(|| guessed.map(|(artist, _)| artist))
-            .unwrap_or("");
+        let guessed_file = split_title_artist(strip_lookup_noise(filename));
+        let clean_name = strip_lookup_noise(&tags.name);
+        let guessed_name = (source_video_id.is_some()
+            || tags.fallback_title
+            || tags.artists.is_empty()
+            || tags.name == filename)
+            .then(|| split_title_artist(clean_name))
+            .flatten();
         let mut artists = tags
             .artists
             .iter()
@@ -534,13 +669,48 @@ impl Lookup {
             .take(12)
             .map(str::to_owned)
             .collect::<Vec<_>>();
-        if artists.is_empty() && !artist.trim().is_empty() {
-            artists.push(artist.trim().to_owned());
-        }
-        let title = if tags.fallback_title || tags.name == filename {
-            guessed.map_or(tags.name.as_str(), |(_, title)| title)
+        let artist = if let Some((parsed_artist, _)) = guessed_name {
+            let parsed = crate::external_tools::music_metadata::split_credits(parsed_artist)
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            let lead = parsed
+                .first()
+                .map(String::as_str)
+                .unwrap_or_else(|| parsed_artist.trim())
+                .to_owned();
+            for credit in parsed.into_iter().rev() {
+                if !artists
+                    .iter()
+                    .any(|existing| existing.eq_ignore_ascii_case(&credit))
+                {
+                    artists.insert(0, credit);
+                }
+            }
+            lead
         } else {
-            &tags.name
+            let existing = tags
+                .artists
+                .iter()
+                .find(|name| !name.trim().is_empty())
+                .map(String::as_str)
+                .or_else(|| {
+                    tags.album_artist
+                        .as_deref()
+                        .filter(|name| !name.trim().is_empty())
+                })
+                .or_else(|| guessed_file.map(|(artist, _)| artist))
+                .unwrap_or("");
+            if artists.is_empty() && !existing.trim().is_empty() {
+                artists.push(existing.trim().to_owned());
+            }
+            existing.trim().to_owned()
+        };
+        let title = if let Some((_, parsed_title)) = guessed_name {
+            parsed_title
+        } else if tags.fallback_title || tags.name == filename {
+            guessed_file.map_or(clean_name, |(_, title)| title)
+        } else {
+            clean_name
         };
         let reference = tags
             .isrc
@@ -550,7 +720,7 @@ impl Lookup {
             .or_else(|| source_video_id.map(|id| (concat!("you", "tube_id"), id.to_owned())));
         Self {
             title: title.trim().to_owned(),
-            artist: artist.trim().to_owned(),
+            artist,
             artists,
             album: tags.album.as_deref().unwrap_or("").trim().to_owned(),
             reference,
@@ -593,7 +763,7 @@ struct Album {
     kind: Option<String>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct Artwork {
     url: String,
 }
@@ -720,8 +890,14 @@ impl Track {
     }
 
     fn fill(self, tags: &mut Tags, date_origin: &mut DateOrigin) {
+        self.apply(tags, date_origin, false);
+    }
+
+    fn apply(self, tags: &mut Tags, date_origin: &mut DateOrigin, overwrite_identity: bool) {
         let album = self.album.unwrap_or_default();
-        if (tags.fallback_title || tags.name.trim().is_empty()) && !self.title.trim().is_empty() {
+        if (overwrite_identity || tags.fallback_title || tags.name.trim().is_empty())
+            && !self.title.trim().is_empty()
+        {
             tags.name = self.title.trim().to_owned();
             tags.fallback_title = false;
         }
@@ -731,7 +907,7 @@ impl Track {
             .into_iter()
             .filter_map(|artist| clean(&artist.name))
             .collect::<Vec<_>>();
-        if tags.artists.is_empty() {
+        if !artists.is_empty() && (overwrite_identity || tags.artists.is_empty()) {
             tags.artists = artists;
         }
         let local_album = tags.album.as_deref().unwrap_or_default().trim();
@@ -1136,5 +1312,32 @@ mod tests {
         assert_eq!(tags.album.as_deref(), Some("Релиз"));
         assert_eq!(tags.release_date.as_deref(), Some("2026-02-17"));
         assert_eq!(tags.genre.as_deref(), Some("Локальный жанр"));
+    }
+
+    #[test]
+    fn youtube_download_lookup_parses_artist_title_and_overwrites_channel_identity() {
+        let mut tags = Tags {
+            name: "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)".into(),
+            artists: vec!["OfficialUploaderChannel".into()],
+            duration: Some(213.0),
+            ..Tags::default()
+        };
+        let input = Lookup::new(&tags, Path::new("/music/audio.m4a"), Some("dQw4w9WgXcQ"));
+        assert_eq!(input.artist, "Rick Astley");
+        assert_eq!(input.title, "Never Gonna Give You Up");
+        assert!(input.artists.iter().any(|a| a == "Rick Astley"));
+
+        let resolved: Resolution = serde_json::from_str(
+            r#"{"track":{"title":"Never Gonna Give You Up","artists":[{"name":"Rick Astley"}],"album":{"title":"Whenever You Need Somebody","release_date":"1987-11-16"},"genres":["Pop"],"track_number":1}}"#,
+        )
+        .unwrap();
+        resolved
+            .track
+            .unwrap()
+            .apply(&mut tags, &mut DateOrigin::Track, true);
+        assert_eq!(tags.name, "Never Gonna Give You Up");
+        assert_eq!(tags.artists, ["Rick Astley"]);
+        assert_eq!(tags.album.as_deref(), Some("Whenever You Need Somebody"));
+        assert_eq!(tags.release_date.as_deref(), Some("1987-11-16"));
     }
 }

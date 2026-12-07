@@ -182,7 +182,10 @@ impl Library {
         let db = connect(&self.database)?;
         let mut statement = db.prepare(
             "SELECT t.path FROM external_download y JOIN track t ON t.id = y.track_id
-             WHERE y.video_id = ?1 ORDER BY t.id",
+             WHERE y.video_id = ?1
+               AND EXISTS (SELECT 1 FROM source WHERE track_id = t.id)
+               AND NOT EXISTS (SELECT 1 FROM track_trash WHERE track_id = t.id)
+             ORDER BY t.id",
         )?;
         let paths = statement.query_map([video_id], |row| row.get::<_, String>(0))?;
         Ok(paths

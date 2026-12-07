@@ -194,6 +194,7 @@ let prefetchedPrevPath: string | null = null;
 const refreshCurrentTrack = (path: string | null) => {
   const lookup = ++trackLookup;
   if (!path) return;
+  androidCoverPathCache.delete(path);
   void tracksByPaths([path]).then(([track]) => {
     if (lookup === trackLookup && usePlayerStore.getState().currentTrackPath === path) {
       const duration = lastSnapshot?.duration ?? track?.duration ?? 0;

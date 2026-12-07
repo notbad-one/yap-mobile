@@ -9,7 +9,7 @@ use std::{
 
 use image::{codecs::jpeg::JpegEncoder, ImageFormat, ImageReader, Limits};
 use lofty::{
-    config::WriteOptions,
+    config::{ParseOptions, WriteOptions},
     file::{AudioFile, TaggedFileExt},
     picture::{Picture, PictureType},
     probe::Probe,
@@ -728,7 +728,7 @@ fn publish_audio(
     let (destination, already_present) = if let Some(path) = existing {
         (path, true)
     } else {
-        write_file_tags(&staged, extension, &tags, cover.as_deref());
+        write_download_tags(&staged, &tags, cover.as_deref());
         let name = file_stem(&tags.title);
         (publish_unique(&staged, root, &name, extension)?, false)
     };
@@ -916,18 +916,57 @@ fn publish_unique(
     Err(YtDlpError::ImportFailed)
 }
 
-fn write_file_tags(
+pub(crate) struct AudioTagWrite<'a> {
+    pub title: &'a str,
+    pub artists: &'a [String],
+    pub album: Option<&'a str>,
+    pub album_artist: Option<&'a str>,
+    pub release_date: Option<&'a str>,
+    pub year: Option<u16>,
+    pub track_number: Option<u32>,
+    pub disc_number: Option<u32>,
+    pub genres: &'a [String],
+    pub isrc: Option<&'a str>,
+    pub release_type: Option<&'static str>,
+}
+
+fn write_download_tags(path: &Path, tags: &external::DownloadTags, cover: Option<&[u8]>) {
+    let payload = AudioTagWrite {
+        title: &tags.title,
+        artists: &tags.artists,
+        album: tags.album.as_deref(),
+        album_artist: tags.album_artist.as_deref(),
+        release_date: None,
+        year: tags.year,
+        track_number: tags.track_number,
+        disc_number: tags.disc_number,
+        genres: &[],
+        isrc: None,
+        release_type: None,
+    };
+    write_audio_tags(path, &payload, cover, false);
+}
+
+pub(crate) fn write_audio_tags(
     path: &Path,
-    extension: &str,
-    tags: &external::DownloadTags,
+    tags: &AudioTagWrite<'_>,
     cover: Option<&[u8]>,
-) {
+    replace_cover: bool,
+) -> bool {
+    let Some(extension) = path.extension().and_then(|ext| ext.to_str()) else {
+        return false;
+    };
     // WAV/WebM/AAC files still get full metadata and cover through the catalog.
-    if !matches!(extension, "mp3" | "m4a" | "flac" | "ogg" | "opus") {
-        return;
+    if !matches!(
+        extension.to_ascii_lowercase().as_str(),
+        "mp3" | "m4a" | "flac" | "ogg" | "opus"
+    ) {
+        return false;
     }
     let result = (|| -> library::LibraryResult<()> {
-        let mut file = Probe::open(path)?.read()?;
+        let mut file = Probe::open(path)?
+            .options(ParseOptions::new().read_properties(false))
+            .read()?;
         let tag_type = file.primary_tag_type();
         let tag = if let Some(tag) = file.primary_tag_mut() {
             tag
@@ -935,37 +974,65 @@ fn write_file_tags(
             file.insert_tag(Tag::new(tag_type));
             file.primary_tag_mut().ok_or("Cannot write primary tag")?
         };
-        tag.set_title(tags.title.clone());
+        if !tags.title.trim().is_empty() {
+            tag.set_title(tags.title.trim().to_owned());
+        }
         if !tags.artists.is_empty() {
             tag.set_artist(tags.artists.join("; "));
         }
-        if let Some(album) = &tags.album {
-            tag.set_album(album.clone());
+        if let Some(album) = tags.album.filter(|v| !v.trim().is_empty()) {
+            tag.set_album(album.trim().to_owned());
         }
-        if let Some(artist) = &tags.album_artist {
-            tag.insert_text(ItemKey::AlbumArtist, artist.clone());
+        if let Some(artist) = tags.album_artist.filter(|v| !v.trim().is_empty()) {
+            tag.insert_text(ItemKey::AlbumArtist, artist.trim().to_owned());
         }
-        if let Some(track) = tags.track_number {
+        if let Some(track) = tags.track_number.filter(|&n| n > 0) {
             tag.set_track(track);
         }
-        if let Some(disc) = tags.disc_number {
+        if let Some(disc) = tags.disc_number.filter(|&n| n > 0) {
             tag.set_disk(disc);
         }
-        if let Some(year) = tags.year {
-            tag.set_date(Timestamp {
-                year,
-                ..Timestamp::default()
+        let parsed_date = tags
+            .release_date
+            .and_then(|value| value.trim().parse::<Timestamp>().ok())
+            .filter(|ts| ts.year > 0)
+            .or_else(|| {
+                tags.year
+                    .filter(|&y| y > 0)
+                    .map(|year| Timestamp {
+                        year,
+                        ..Timestamp::default()
+                    })
             });
+        if let Some(ts) = parsed_date {
+            tag.set_date(ts);
+            tag.insert_text(ItemKey::ReleaseDate, ts.to_string());
         }
-        if tag.pictures().is_empty() {
-            if let Some(picture) = cover.and_then(embedded_cover) {
+        if !tags.genres.is_empty() {
+            tag.set_genre(tags.genres.join(", "));
+        }
+        if let Some(isrc) = tags.isrc.filter(|v| !v.trim().is_empty()) {
+            tag.insert_text(ItemKey::Isrc, isrc.trim().to_owned());
+        }
+        if let Some(release_type) = tags.release_type {
+            tag.insert_text(ItemKey::MusicBrainzReleaseType, release_type.to_owned());
+        }
+        if let Some(picture) = cover.and_then(embedded_cover) {
+            if replace_cover {
+                tag.remove_picture_type(PictureType::CoverFront);
+                tag.push_picture(picture);
+            } else if tag.pictures().is_empty() {
                 tag.push_picture(picture);
             }
         }
         Ok(file.save_to_path(path, WriteOptions::default())?)
     })();
-    if let Err(error) = result {
-        eprintln!("yt-dlp could not write optional audio tags: {error}");
+    match result {
+        Ok(()) => true,
+        Err(error) => {
+            eprintln!("Audio tags write failed for {}: {error}", path.display());
+            false
+        }
     }
 }
 
@@ -1226,5 +1293,120 @@ mod tests {
         assert!(active.job.begin_import().is_err());
         remove_staging(stage.path()).await.unwrap();
         assert!(!stage.path().exists());
+    }
+
+    #[test]
+    fn write_audio_tags_embeds_metadata_and_cover_into_audio_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("track.opus");
+        fs::write(&path, include_bytes!("../library/fixtures/one-sample.opus")).unwrap();
+
+        use image::ImageEncoder;
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&[255u8, 0, 0, 255], 1, 1, image::ExtendedColorType::Rgba8)
+            .unwrap();
+
+        let artists = vec!["Rick Astley".to_owned()];
+        let genres = vec!["Pop".to_owned()];
+        let payload = AudioTagWrite {
+            title: "Never Gonna Give You Up",
+            artists: &artists,
+            album: Some("Whenever You Need Somebody"),
+            album_artist: Some("Rick Astley"),
+            release_date: Some("1987-11-16"),
+            year: Some(1987),
+            track_number: Some(1),
+            disc_number: Some(1),
+            genres: &genres,
+            isrc: Some("GBARL9300135"),
+            release_type: Some("album"),
+        };
+        assert!(write_audio_tags(&path, &payload, Some(&png), true));
+
+        let tagged = Probe::open(&path)
+            .unwrap()
+            .options(ParseOptions::new().read_properties(false))
+            .read()
+            .unwrap();
+        let tag = tagged.primary_tag().unwrap();
+        assert_eq!(tag.title().as_deref(), Some("Never Gonna Give You Up"));
+        assert_eq!(tag.artist().as_deref(), Some("Rick Astley"));
+        assert_eq!(tag.album().as_deref(), Some("Whenever You Need Somebody"));
+        assert_eq!(tag.get_string(ItemKey::AlbumArtist), Some("Rick Astley"));
+        assert_eq!(tag.track(), Some(1));
+        assert_eq!(tag.disk(), Some(1));
+        assert_eq!(tag.get_string(ItemKey::Isrc), Some("GBARL9300135"));
+        assert_eq!(tag.get_string(ItemKey::ReleaseDate), Some("1987-11-16"));
+        assert_eq!(tag.pictures().len(), 1);
+        assert_eq!(tag.pictures()[0].pic_type(), PictureType::CoverFront);
+    }
+
+    #[test]
+    fn trashed_download_is_excluded_from_external_paths_and_cleared_on_reindex() {
+        let directory = tempfile::tempdir().unwrap();
+        let db_path = directory.path().join("library.sqlite3");
+        let library = Library::new(db_path.clone()).unwrap();
+        let root = fs::canonicalize(directory.path()).unwrap();
+        let roots = vec![root.to_string_lossy().into_owned()];
+        let track_path = root.join("Song.wav");
+        fs::write(&track_path, WAV).unwrap();
+        let tags = external::DownloadTags {
+            title: "Song".into(),
+            is_clip: false,
+            artists: vec!["Artist".into()],
+            album: None,
+            album_artist: None,
+            year: None,
+            track_number: None,
+            disc_number: None,
+        };
+        let track = library
+            .index_download(
+                &track_path,
+                &roots,
+                external::Download {
+                    video_id: "vidAAAAAAAA",
+                    tags: &tags,
+                    cover: None,
+                },
+            )
+            .unwrap();
+        assert_eq!(library.external_paths("vidAAAAAAAA").unwrap().len(), 1);
+
+        // Simulate Android scoped-storage trash where file stays on disk but source is removed.
+        let db = rusqlite::Connection::open(&db_path).unwrap();
+        db.execute(
+            "INSERT INTO track_trash (track_id, removed_at, directory, roots, stamp, size, metadata)
+             SELECT id, unixepoch(), '', '[]', stamp, size, metadata FROM track WHERE id=?1",
+            [serde_json::to_value(&track).unwrap()["id"].as_i64().unwrap()],
+        )
+        .unwrap();
+        db.execute(
+            "DELETE FROM source WHERE track_id=?1",
+            [serde_json::to_value(&track).unwrap()["id"].as_i64().unwrap()],
+        )
+        .unwrap();
+        drop(db);
+
+        assert!(library.external_paths("vidAAAAAAAA").unwrap().is_empty());
+
+        // Re-indexing at the same path clears the stale trash row cleanly.
+        library
+            .index_download(
+                &track_path,
+                &roots,
+                external::Download {
+                    video_id: "vidBBBBBBBB",
+                    tags: &tags,
+                    cover: None,
+                },
+            )
+            .unwrap();
+        let db = rusqlite::Connection::open(&db_path).unwrap();
+        let trash_count: i64 = db
+            .query_row("SELECT COUNT(*) FROM track_trash", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(trash_count, 0);
     }
 }

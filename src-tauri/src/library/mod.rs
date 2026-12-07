@@ -486,6 +486,7 @@ impl Library {
             Some((download.video_id, download.tags)),
             &mut ReadWarnings::default(),
         )?;
+        tx.execute("DELETE FROM track_trash WHERE track_id=?1", [id])?;
         external::record(&tx, id, download)?;
         mark_catalog_addition(&tx, id)?;
         for root in sources {
