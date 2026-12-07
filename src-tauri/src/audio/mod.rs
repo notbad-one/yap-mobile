@@ -245,6 +245,9 @@ pub enum Action {
     Append {
         track: Track,
     },
+    AppendTail {
+        tracks: Vec<Track>,
+    },
     #[serde(skip_deserializing)]
     RemovePath {
         path: String,
@@ -1161,6 +1164,21 @@ impl Engine {
                     self.selection_started = false;
                 }
             }
+            Action::AppendTail { tracks } => {
+                let mut added = false;
+                for track in tracks {
+                    if library_track_path(&track.path, &self.roots).is_err() {
+                        continue;
+                    }
+                    let slot = self.queue.len();
+                    self.queue.push(track);
+                    self.order.push(slot);
+                    added = true;
+                }
+                if added {
+                    self.queue_changed();
+                }
+            }
             Action::RemovePath { path } => self.remove_path(&path),
             Action::ToggleShuffle => {
                 let current = self.order.get(self.index).copied().unwrap_or(0);
@@ -1882,5 +1900,34 @@ mod queue_tests {
             .collect();
         assert_ne!(second_order, first_order);
         assert_eq!(engine.current_track().unwrap().path, "a");
+    }
+
+    #[test]
+    fn append_tail_adds_tracks_to_end_without_interrupting_playback() {
+        let dir = tempfile::tempdir().unwrap();
+        let file_x = dir.path().join("x.mp3");
+        let file_y = dir.path().join("y.mp3");
+        std::fs::write(&file_x, b"x").unwrap();
+        std::fs::write(&file_y, b"y").unwrap();
+        let roots = Arc::new(Mutex::new(vec![std::fs::canonicalize(dir.path()).unwrap()]));
+
+        let mut engine = Engine::new(roots);
+        engine.set_queue(tracks(), 1, false);
+        engine.snapshot.position = 19.25;
+        let gen0 = engine.snapshot.queue_generation;
+
+        engine.apply(Action::AppendTail {
+            tracks: vec![
+                Track::local(file_x.to_string_lossy().into_owned(), None),
+                Track::local(file_y.to_string_lossy().into_owned(), None),
+            ],
+        });
+
+        assert_eq!(engine.index, 1);
+        assert_eq!(engine.snapshot.position, 19.25);
+        assert!(engine.snapshot.queue_generation > gen0);
+        assert_eq!(engine.order.len(), 6);
+        assert_eq!(engine.queue[engine.order[4]].path, file_x.to_string_lossy());
+        assert_eq!(engine.queue[engine.order[5]].path, file_y.to_string_lossy());
     }
 }

@@ -322,6 +322,7 @@ class WebAudioEngine {
       this.index = Math.max(0, this.queue.findIndex((t) => t.path === track.path));
     }
     this.generation++;
+    this.replenishIfNeeded();
     this.loadAndPlay();
   }
 
@@ -330,6 +331,30 @@ class WebAudioEngine {
     this.queue.push(track);
     this.generation++;
     this.emit();
+  }
+
+  appendTail(tracks: Track[]) {
+    if (tracks.length === 0) return;
+    this.queue.push(...tracks);
+    this.generation++;
+    this.emit();
+  }
+
+  private replenishIfNeeded() {
+    if (this.queue.length === 0 || entries.length < 2) return;
+    const remaining = Math.max(0, this.queue.length - (this.index + 1));
+    if (remaining > 5) return;
+    const upcoming = new Set(this.queue.slice(this.index).map((t) => t.path));
+    const allTracks = entries.map((e) => e.track);
+    const lastTrack = this.queue[this.queue.length - 1];
+    const fresh = allTracks.filter((t) => !upcoming.has(t.path));
+    const pool = fresh.length > 0 ? fresh : allTracks.filter((t) => t.path !== lastTrack?.path);
+    if (pool.length === 0) return;
+    const batch = spotifyShuffle(pool, lastTrack).slice(0, 20);
+    if (batch.length > 0) {
+      this.queue.push(...batch);
+      this.generation++;
+    }
   }
 
   private loadAndPlay() {
@@ -369,6 +394,7 @@ class WebAudioEngine {
       this.emit();
       return;
     }
+    this.replenishIfNeeded();
     this.loadAndPlay();
   }
 
@@ -411,6 +437,7 @@ class WebAudioEngine {
     if (index > this.index && index < this.queue.length) {
       this.queue.splice(index, 1);
       this.generation++;
+      this.replenishIfNeeded();
       this.emit();
     }
   }

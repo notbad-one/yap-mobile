@@ -7,8 +7,9 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { type Track } from '@/types/Track';
 import { type TransitionPreset, type TransitionSettings, type VolumeNormalizationLevel } from '@/types/Settings';
 import { isTauri } from '@/utils/isTauri';
+import { spotifyShuffle } from '@/utils/shuffle';
 import { toast } from '@/utils/toast';
-import { getWebTrackByPath, webAudio } from '@/utils/webLibrary';
+import { getWebTrackByPath, queryWebTracks, webAudio } from '@/utils/webLibrary';
 
 type RepeatMode = 'off' | 'all' | 'one';
 
@@ -73,6 +74,7 @@ type AudioTrackPayload = Pick<Track, 'path' | 'replayGainDb'> & Partial<Pick<Tra
 type AudioAction =
   | { type: 'snapshot' | 'next' | 'previous' | 'toggleShuffle' | 'shuffleQueue' | 'cycleRepeat' }
   | { type: 'append'; track: AudioTrackPayload }
+  | { type: 'appendTail'; tracks: AudioTrackPayload[] }
   | { type: 'jump'; index: number; generation: number }
   | { type: 'move'; from: number; to: number; generation: number }
   | { type: 'remove'; index: number; generation: number }
@@ -124,6 +126,10 @@ type PlayerState = {
 const PLAYER_STORE_ID = 'player';
 let lastSnapshot: AudioSnapshot | undefined;
 let lastSavedAt = 0;
+let replenishInFlight = false;
+let lastReplenishKey = '';
+const QUEUE_REPLENISH_THRESHOLD = 5;
+const QUEUE_REPLENISH_BATCH = 20;
 let lastMediaSyncAt = 0;
 let lastMediaKey = '';
 const androidCoverPathCache = new Map<string, string>();
@@ -328,6 +334,96 @@ const applySnapshot = (snapshot: AudioSnapshot) => {
     lastSavedAt = Date.now();
     void savePlayerState().catch((error) => console.warn('Could not save playback state', error));
   }
+  maybeReplenishQueue(snapshot);
+};
+
+const fetchLibraryReplenishPool = async (): Promise<Track[]> => {
+  if (!isTauri()) {
+    return queryWebTracks({ sort: 'added', text: '' });
+  }
+  const collected: Track[] = [];
+  let cursor: unknown = null;
+  for (let pageIndex = 0; pageIndex < 3; pageIndex += 1) {
+    const page = await invoke<{ tracks: Track[]; nextCursor: unknown }>('library_tracks_page', {
+      query: { sort: 'added', text: '' },
+      cursor,
+    });
+    if (page?.tracks?.length) {
+      collected.push(...page.tracks);
+    }
+    if (!page?.nextCursor || collected.length >= 150) break;
+    cursor = page.nextCursor;
+  }
+  return collected;
+};
+
+const maybeReplenishQueue = (snapshot: AudioSnapshot) => {
+  if (!snapshot.path || snapshot.queueLength <= 0) return;
+  const remaining = Math.max(0, snapshot.queueLength - (snapshot.queueIndex + 1));
+  if (remaining > QUEUE_REPLENISH_THRESHOLD) return;
+
+  const key = `${snapshot.queueGeneration}:${snapshot.queueIndex}:${snapshot.queueLength}`;
+  if (replenishInFlight || lastReplenishKey === key) return;
+  replenishInFlight = true;
+  lastReplenishKey = key;
+
+  void (async () => {
+    try {
+      const [libraryTracks, tail] = await Promise.all([
+        fetchLibraryReplenishPool(),
+        inspectQueue(snapshot.queueIndex).catch(() => ({
+          entries: [],
+          offset: snapshot.queueIndex,
+          generation: snapshot.queueGeneration,
+          length: snapshot.queueLength,
+        })),
+      ]);
+      if (libraryTracks.length < 2) return;
+
+      const upcomingPaths = new Set(tail.entries.map((e) => e.path));
+      if (snapshot.path) upcomingPaths.add(snapshot.path);
+      const lastEntry = tail.entries[tail.entries.length - 1];
+      const lastPath = lastEntry?.path ?? snapshot.path;
+      const lastTrack = lastEntry?.track ?? usePlayerStore.getState().currentTrack;
+
+      const fresh = libraryTracks.filter((t) => !upcomingPaths.has(t.path));
+      const pool =
+        fresh.length > 0
+          ? fresh
+          : libraryTracks.filter((t) => t.path !== lastPath);
+      if (pool.length === 0) return;
+
+      const batch = spotifyShuffle(pool, lastTrack).slice(0, QUEUE_REPLENISH_BATCH);
+      if (batch.length === 0) return;
+
+      // Ensure queue did not change while fetching candidates.
+      if (
+        lastSnapshot &&
+        (lastSnapshot.queueGeneration !== snapshot.queueGeneration ||
+          lastSnapshot.queueIndex !== snapshot.queueIndex)
+      ) {
+        return;
+      }
+
+      if (!isTauri()) {
+        webAudio.appendTail(batch);
+      } else {
+        await send({
+          type: 'appendTail',
+          tracks: batch.map(({ path, replayGainDb, artists, album }) => ({
+            path,
+            replayGainDb,
+            artists,
+            album,
+          })),
+        });
+      }
+    } catch (error) {
+      console.warn('Could not auto-replenish queue', error);
+    } finally {
+      replenishInFlight = false;
+    }
+  })();
 };
 
 const send = async (action: AudioAction) => {

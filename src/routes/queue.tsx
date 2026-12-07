@@ -8,7 +8,6 @@ import { VirtualList } from '@/components/VirtualList';
 import { useSwipeDown } from '@/hooks/useSwipeDown';
 import { inspectQueue, usePlayerStore } from '@/stores/playerStore';
 import type { Track } from '@/types/Track';
-import { formatTrackCount } from '@/utils/collections';
 import { formatPlaybackTime } from '@/utils/formatPlaybackTime';
 import { getLastLibraryPath } from '@/utils/playerNavigation';
 
@@ -50,7 +49,6 @@ function QueuePage() {
 
   const [entries, setEntries] = useState<QueueEntry[]>([]);
   const [generation, setGeneration] = useState(queueGeneration);
-  const [totalLength, setTotalLength] = useState(0);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [swipeState, setSwipeState] = useState<SwipeRemoveState | null>(null);
 
@@ -84,7 +82,6 @@ function QueuePage() {
         if (!active) return;
         setEntries(res.entries);
         setGeneration(res.generation);
-        setTotalLength(res.length);
       })
       .catch(() => {
         if (active) setEntries([]);
@@ -279,7 +276,6 @@ function QueuePage() {
     }, HOLD_MS);
   };
 
-  const upcomingCount = Math.max(0, totalLength - queueIndex - 1);
   const { swipeProps, swipeStyle } = useSwipeDown({
     onDismiss: () => void navigate({ to: '/player', replace: true }),
     disabled: dragState !== null || swipeState !== null,
@@ -383,9 +379,7 @@ function QueuePage() {
 
         <section className="flex flex-col gap-[8px]">
           <div className="flex items-center justify-between">
-            <span className="text-[12px] text-yap-muted">
-              Далее в очереди · {formatTrackCount(upcomingCount || entries.length)}
-            </span>
+            <span className="text-[12px] text-yap-muted">Далее в очереди</span>
             <button
               type="button"
               onClick={shuffleQueue}
