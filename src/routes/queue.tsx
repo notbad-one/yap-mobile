@@ -1,15 +1,14 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { IconChevronDown, IconQueue, IconShuffle, IconTrash } from '@/components/Icons';
-import { PlayerBottomNav } from '@/components/PlayerBottomNav';
 import { TrackArtwork } from '@/components/TrackArtwork';
 import { TrackRow } from '@/components/TrackRow';
 import { VirtualList } from '@/components/VirtualList';
 import { useSwipeDown } from '@/hooks/useSwipeDown';
 import { inspectQueue, usePlayerStore } from '@/stores/playerStore';
+import { collapsePlayer } from '@/stores/playerTransitionStore';
 import type { Track } from '@/types/Track';
 import { formatPlaybackTime } from '@/utils/formatPlaybackTime';
-import { getLastLibraryPath } from '@/utils/playerNavigation';
 
 export const Route = createFileRoute('/queue')({
   component: QueuePage,
@@ -324,7 +323,7 @@ function QueuePage() {
     <main
       {...swipeProps}
       style={swipeStyle}
-      className="flex h-full flex-col justify-between px-[16px] pb-[max(18px,env(safe-area-inset-bottom))] pt-[6px]"
+      className="flex h-full flex-col justify-between"
     >
       <div className="mx-auto mb-[4px] h-[4px] w-[36px] flex-none rounded-full bg-yap-elevated" />
       <div className="flex h-[44px] flex-none items-center justify-between">
@@ -332,7 +331,7 @@ function QueuePage() {
           <button
             type="button"
             aria-label="Свернуть плеер"
-            onClick={() => void navigate({ to: getLastLibraryPath(), replace: true })}
+            onClick={() => collapsePlayer(navigate)}
             className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-yap-surface/65 text-yap-text hover:bg-yap-hover"
           >
             <IconChevronDown size={20} />
@@ -481,8 +480,6 @@ function QueuePage() {
           )}
         </section>
       </div>
-
-      <PlayerBottomNav />
     </main>
   );
 }

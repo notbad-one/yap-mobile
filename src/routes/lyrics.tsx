@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   IconChevronDown,
+  IconClock,
   IconEdit,
   IconPause,
   IconPlay,
@@ -13,44 +14,27 @@ import {
   IconSkipForward,
   IconX,
 } from '@/components/Icons';
-import { PlayerBottomNav } from '@/components/PlayerBottomNav';
 import { TrackArtwork } from '@/components/TrackArtwork';
 import { invalidateCatalog } from '@/hooks/useLibrary';
 import { useSwipeDown } from '@/hooks/useSwipeDown';
 import { usePlayerStore } from '@/stores/playerStore';
+import { collapsePlayer } from '@/stores/playerTransitionStore';
 import { geniusReady, useSettingsStore } from '@/stores/settingsStore';
-import { geniusError, geniusLyrics } from '@/utils/genius';
 import { getAnimDuration } from '@/utils/animation';
+import { geniusError, geniusLyrics } from '@/utils/genius';
 import { isTauri } from '@/utils/isTauri';
-import { getLastLibraryPath } from '@/utils/playerNavigation';
+import {
+  findActiveLyricIndex,
+  formatSyncClock,
+  type LyricLine,
+  parseLyrics,
+  serializeLrc,
+} from '@/utils/lrc';
 import { toast } from '@/utils/toast';
 
 export const Route = createFileRoute('/lyrics')({
   component: LyricsPage,
 });
-
-type LyricLine = { time: number | null; text: string };
-
-const LRC_LINE = /^\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]\s*(.*)$/;
-
-function parseLyrics(rawLines: string[]): LyricLine[] {
-  const parsed: LyricLine[] = [];
-  for (const raw of rawLines) {
-    for (const line of raw.split(/\r?\n/)) {
-      const match = LRC_LINE.exec(line.trim());
-      if (match) {
-        const min = Number(match[1]);
-        const sec = Number(match[2]);
-        const frac = match[3] ? Number(match[3].padEnd(3, '0')) / 1000 : 0;
-        const text = match[4].trim();
-        if (text) parsed.push({ time: min * 60 + sec + frac, text });
-      } else if (line.trim()) {
-        parsed.push({ time: null, text: line.trim() });
-      }
-    }
-  }
-  return parsed;
-}
 
 function LyricsPage() {
   const navigate = useNavigate();
@@ -75,14 +59,28 @@ function LyricsPage() {
   const [editorText, setEditorText] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Manual synchronization mode state
+  const [syncMode, setSyncMode] = useState(false);
+  const [syncLines, setSyncLines] = useState<LyricLine[]>([]);
+  const [syncSelectedIndex, setSyncSelectedIndex] = useState(0);
+  const [syncSaving, setSyncSaving] = useState(false);
+  const initialSyncLinesRef = useRef<LyricLine[]>([]);
+  const initialSyncOffsetRef = useRef(0);
+
   const lyricsScrollRef = useRef<HTMLDivElement>(null);
-  const lineRefs = useRef<Map<number, HTMLButtonElement | null>>(new Map());
+  const lineRefs = useRef<Map<number, HTMLElement | null>>(new Map());
   const manualScrollUntilRef = useRef(0);
   const centeredOpenKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     setOffsetMs(currentTrack?.lyricsOffsetMs ?? 0);
   }, [currentTrack?.id, currentTrack?.lyricsOffsetMs]);
+
+  useEffect(() => {
+    setSyncMode(false);
+    setSyncLines([]);
+    setSyncSelectedIndex(0);
+  }, [currentTrackPath]);
 
   useEffect(() => {
     if (!currentTrackPath || !isTauri()) {
@@ -113,27 +111,43 @@ function LyricsPage() {
   }, [externalRaw, currentTrack]);
 
   const lines = useMemo(() => (rawText ? parseLyrics([rawText]) : []), [rawText]);
-  const hasSynced = useMemo(() => lines.some((l) => l.time !== null), [lines]);
+  const displayLines = syncMode ? syncLines : lines;
+  const hasSynced = useMemo(() => displayLines.some((l) => l.time !== null), [displayLines]);
 
   const effectiveTime = currentTime + offsetMs / 1000;
-  const activeIndex = useMemo(() => {
-    let idx = -1;
-    for (let i = 0; i < lines.length; i++) {
-      const t = lines[i].time;
-      if (t !== null && t <= effectiveTime) {
-        idx = i;
-      }
-    }
-    return idx;
-  }, [lines, effectiveTime]);
+  const activeIndex = useMemo(
+    () => findActiveLyricIndex(displayLines, effectiveTime),
+    [displayLines, effectiveTime],
+  );
 
   useEffect(() => {
     lineRefs.current.clear();
     manualScrollUntilRef.current = 0;
     centeredOpenKeyRef.current = null;
-  }, [currentTrackPath, rawText]);
+  }, [currentTrackPath, rawText, syncMode]);
 
   useLayoutEffect(() => {
+    if (syncMode) {
+      const container = lyricsScrollRef.current;
+      const lineEl = lineRefs.current.get(syncSelectedIndex);
+      if (!container || !lineEl || container.clientHeight <= 0) return;
+      const containerRect = container.getBoundingClientRect();
+      const lineRect = lineEl.getBoundingClientRect();
+      const targetTop = Math.max(
+        0,
+        Math.round(
+          container.scrollTop + (lineRect.top - containerRect.top) - (container.clientHeight - lineRect.height) / 2,
+        ),
+      );
+      const useSmooth = getAnimDuration(180) > 0;
+      if (useSmooth) {
+        container.scrollTo({ top: targetTop, behavior: 'smooth' });
+      } else {
+        container.scrollTop = targetTop;
+      }
+      return;
+    }
+
     if (!hasSynced || activeIndex < 0) return;
     const openKey = `${currentTrackPath ?? ''}|${rawText.length}`;
     const isInitialPositioning = centeredOpenKeyRef.current !== openKey;
@@ -179,15 +193,13 @@ function LyricsPage() {
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [hasSynced, activeIndex, currentTrackPath, rawText]);
+  }, [syncMode, syncSelectedIndex, hasSynced, activeIndex, currentTrackPath, rawText]);
 
   const pauseAutoCenter = () => {
     manualScrollUntilRef.current = Date.now() + 3000;
   };
 
-  const updateOffset = (nextOffset: number) => {
-    const clamped = Math.max(-60000, Math.min(60000, nextOffset));
-    setOffsetMs(clamped);
+  const persistOffsetMs = (clamped: number) => {
     if (currentTrack && isTauri()) {
       void invoke('library_set_lyrics_offset', {
         id: currentTrack.id,
@@ -198,6 +210,114 @@ function LyricsPage() {
         .catch(() => undefined);
     }
   };
+
+  const updateOffset = (nextOffset: number) => {
+    const clamped = Math.max(-60000, Math.min(60000, nextOffset));
+    setOffsetMs(clamped);
+    if (!syncMode) {
+      persistOffsetMs(clamped);
+    }
+  };
+
+  const enterSyncMode = () => {
+    if (lines.length === 0) return;
+    const cloned = lines.map((l) => ({ ...l }));
+    initialSyncLinesRef.current = lines.map((l) => ({ ...l }));
+    initialSyncOffsetRef.current = offsetMs;
+    setSyncLines(cloned);
+    setSyncSelectedIndex(activeIndex >= 0 ? activeIndex : 0);
+    setSyncMode(true);
+  };
+
+  const cancelSyncMode = () => {
+    setOffsetMs(initialSyncOffsetRef.current);
+    setSyncMode(false);
+    setSyncLines([]);
+  };
+
+  const resetSyncDraft = () => {
+    setSyncLines(initialSyncLinesRef.current.map((l) => ({ ...l })));
+    setOffsetMs(initialSyncOffsetRef.current);
+    setSyncSelectedIndex(0);
+  };
+
+  const stampSelectedLine = () => {
+    if (!syncMode || syncLines.length === 0) return;
+    const stamped = Math.max(0, Math.round((currentTime + offsetMs / 1000) * 100) / 100);
+    const idx = Math.max(0, Math.min(syncLines.length - 1, syncSelectedIndex));
+    setSyncLines((prev) =>
+      prev.map((line, i) => (i === idx ? { ...line, time: stamped } : line)),
+    );
+    setSyncSelectedIndex((cur) => Math.min(syncLines.length - 1, cur + 1));
+  };
+
+  const nudgeSelectedLine = (deltaSec: number) => {
+    setSyncLines((prev) =>
+      prev.map((line, i) => {
+        if (i !== syncSelectedIndex) return line;
+        const base = line.time ?? Math.max(0, currentTime + offsetMs / 1000);
+        const next = Math.max(0, Math.round((base + deltaSec) * 100) / 100);
+        return { ...line, time: next };
+      }),
+    );
+  };
+
+  const clearSelectedLineTime = () => {
+    setSyncLines((prev) =>
+      prev.map((line, i) => (i === syncSelectedIndex ? { ...line, time: null } : line)),
+    );
+  };
+
+  const handleSaveSynced = async () => {
+    if (!currentTrackPath || syncSaving) return;
+    const lrcText = serializeLrc(syncLines);
+    if (!lrcText.trim()) return;
+    setSyncSaving(true);
+    try {
+      if (isTauri()) {
+        await invoke('save_track_lyrics', {
+          path: currentTrackPath,
+          text: lrcText,
+          background: false,
+          expectedFetched: null,
+          sidecar: true,
+          overwriteSidecar: true,
+        });
+        persistOffsetMs(offsetMs);
+      }
+      setExternalRaw(lrcText);
+      invalidateCatalog();
+      setSyncMode(false);
+      toast.info('Синхронизация сохранена');
+    } catch (error) {
+      toast.error('Не удалось сохранить синхронизацию', error);
+    } finally {
+      setSyncSaving(false);
+    }
+  };
+
+  const stampRef = useRef(stampSelectedLine);
+  stampRef.current = stampSelectedLine;
+
+  useEffect(() => {
+    if (!syncMode || editorOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        stampRef.current();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSyncSelectedIndex((i) => Math.min(syncLines.length - 1, i + 1));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSyncSelectedIndex((i) => Math.max(0, i - 1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [syncMode, editorOpen, syncLines.length]);
 
   const handleFetchLyrics = async () => {
     if (!currentTrack || !currentTrackPath || fetching) return;
@@ -215,12 +335,14 @@ function LyricsPage() {
         );
         return;
       }
-      await invoke('save_track_lyrics', {
-        path: currentTrackPath,
-        text: found,
-        background: false,
-        expectedFetched: null,
-      });
+      if (isTauri()) {
+        await invoke('save_track_lyrics', {
+          path: currentTrackPath,
+          text: found,
+          background: false,
+          expectedFetched: null,
+        });
+      }
       setExternalRaw(found);
       invalidateCatalog();
       toast.info('Текст загружен и сохранён');
@@ -236,12 +358,16 @@ function LyricsPage() {
     if (!currentTrackPath) return;
     setSaving(true);
     try {
-      await invoke('save_track_lyrics', {
-        path: currentTrackPath,
-        text: editorText,
-        background: false,
-        expectedFetched: null,
-      });
+      if (isTauri()) {
+        await invoke('save_track_lyrics', {
+          path: currentTrackPath,
+          text: editorText,
+          background: false,
+          expectedFetched: null,
+          sidecar: editorText.includes('['),
+          overwriteSidecar: editorText.includes('['),
+        });
+      }
       setExternalRaw(editorText);
       invalidateCatalog();
       toast.info('Текст трека сохранён');
@@ -257,21 +383,25 @@ function LyricsPage() {
   const artist = currentTrack?.artists?.join(', ') ?? '';
   const { swipeProps, swipeStyle } = useSwipeDown({
     onDismiss: () => void navigate({ to: '/player', replace: true }),
+    disabled: syncMode,
   });
+
+  const selectedSyncLine = syncMode ? syncLines[syncSelectedIndex] : undefined;
+  const lineTransitionMs = getAnimDuration(220);
 
   return (
     <main
       {...swipeProps}
       style={swipeStyle}
-      className="flex h-full flex-col justify-between px-[16px] pb-[max(18px,env(safe-area-inset-bottom))] pt-[6px]"
+      className="flex h-full flex-col justify-between"
     >
       <div className="mx-auto mb-[4px] h-[4px] w-[36px] flex-none rounded-full bg-yap-elevated" />
 
-      <div className="flex h-[44px] flex-none items-center justify-between gap-[8px]">
+      <div className="flex h-[44px] flex-none items-center justify-between gap-[6px]">
         <button
           type="button"
           aria-label="Свернуть плеер"
-          onClick={() => void navigate({ to: getLastLibraryPath(), replace: true })}
+          onClick={() => collapsePlayer(navigate)}
           className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-full bg-yap-surface/65 text-yap-text hover:bg-yap-hover"
         >
           <IconChevronDown size={20} />
@@ -287,10 +417,25 @@ function LyricsPage() {
 
         <button
           type="button"
+          aria-label={syncMode ? 'Выйти из синхронизации' : 'Синхронизировать вручную'}
+          disabled={!currentTrack || lines.length === 0}
+          onClick={() => (syncMode ? cancelSyncMode() : enterSyncMode())}
+          className={`flex h-[36px] flex-none items-center gap-[5px] rounded-full px-[11px] text-[12px] font-medium disabled:opacity-45 ${
+            syncMode
+              ? 'bg-yap-accent text-white'
+              : 'bg-yap-surface text-yap-text hover:bg-yap-hover'
+          }`}
+        >
+          <IconClock size={14} />
+          <span>Синхр.</span>
+        </button>
+
+        <button
+          type="button"
           aria-label="Найти текст"
-          disabled={fetching || !currentTrack}
+          disabled={fetching || !currentTrack || syncMode}
           onClick={() => void handleFetchLyrics()}
-          className="flex h-[36px] w-[36px] flex-none items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover disabled:opacity-50"
+          className="flex h-[36px] w-[36px] flex-none items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover disabled:opacity-45"
         >
           {fetching ? <span className="kit-spinner text-[14px]" /> : <IconRefresh size={16} />}
         </button>
@@ -298,44 +443,171 @@ function LyricsPage() {
         <button
           type="button"
           aria-label="Редактировать текст"
-          disabled={!currentTrack}
+          disabled={!currentTrack || syncMode}
           onClick={() => {
             setEditorText(rawText);
             setEditorOpen(true);
           }}
-          className="flex h-[36px] w-[36px] flex-none items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover disabled:opacity-50"
+          className="flex h-[36px] w-[36px] flex-none items-center justify-center rounded-full bg-yap-surface text-yap-text hover:bg-yap-hover disabled:opacity-45"
         >
           <IconEdit size={16} />
         </button>
       </div>
 
-      {hasSynced && (
-        <div className="mt-[8px] flex flex-none items-center justify-between rounded-[12px] border border-yap-border bg-yap-surface px-[10px] py-[6px] text-[12px]">
-          <span className="text-yap-muted">Сдвиг: {offsetMs > 0 ? `+${offsetMs}` : offsetMs} мс</span>
-          <div className="flex items-center gap-[4px]">
+      {syncMode ? (
+        <div className="mt-[8px] flex flex-none flex-col gap-[8px] rounded-[14px] border border-yap-accent/40 bg-yap-surface p-[10px]">
+          <div className="flex flex-wrap items-center justify-between gap-[6px]">
+            <div className="flex items-center gap-[8px]">
+              <span className="text-[12px] font-medium text-yap-text">
+                Строка {syncSelectedIndex + 1}/{syncLines.length}
+              </span>
+              <span className="rounded-[6px] bg-yap-surface-alt px-[7px] py-[2px] font-mono text-[11px] text-yap-accent-light tabular-nums">
+                {formatSyncClock(currentTime)}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-[4px] text-[11px]">
+              <span className="text-yap-muted">Сдвиг:</span>
+              <button
+                type="button"
+                onClick={() => updateOffset(offsetMs - 200)}
+                className="rounded-[6px] bg-yap-hover px-[6px] py-[3px] text-yap-text"
+              >
+                -200
+              </button>
+              <button
+                type="button"
+                onClick={() => updateOffset(0)}
+                title="Сбросить сдвиг к 0 мс"
+                className="min-w-[48px] rounded-[6px] bg-yap-hover px-[6px] py-[3px] text-yap-muted tabular-nums"
+              >
+                {offsetMs > 0 ? `+${offsetMs}мс` : `${offsetMs}мс`}
+              </button>
+              <button
+                type="button"
+                onClick={() => updateOffset(offsetMs + 200)}
+                className="rounded-[6px] bg-yap-hover px-[6px] py-[3px] text-yap-text"
+              >
+                +200
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-[4px] text-[11px]">
             <button
               type="button"
-              onClick={() => updateOffset(offsetMs - 200)}
-              className="rounded-[6px] bg-yap-hover px-[8px] py-[4px] text-yap-text"
+              onClick={() => nudgeSelectedLine(-0.5)}
+              className="rounded-[6px] bg-yap-elevated px-[8px] py-[5px] text-yap-text"
             >
-              -200
+              -0.5с
             </button>
             <button
               type="button"
-              onClick={() => updateOffset(0)}
-              className="rounded-[6px] bg-yap-hover px-[8px] py-[4px] text-yap-muted"
+              onClick={() => nudgeSelectedLine(-0.1)}
+              className="rounded-[6px] bg-yap-elevated px-[8px] py-[5px] text-yap-text"
             >
-              0
+              -0.1с
+            </button>
+            <div className="flex items-center gap-[4px]">
+              <span className="min-w-[64px] text-center font-mono text-[12px] text-yap-text tabular-nums">
+                {selectedSyncLine?.time !== null && selectedSyncLine?.time !== undefined
+                  ? formatSyncClock(selectedSyncLine.time)
+                  : '--:--.--'}
+              </span>
+              <button
+                type="button"
+                aria-label="Очистить таймкод строки"
+                onClick={clearSelectedLineTime}
+                className="flex h-[24px] w-[24px] items-center justify-center rounded-[6px] bg-yap-elevated text-yap-muted hover:text-yap-text"
+              >
+                <IconX size={12} />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => nudgeSelectedLine(0.1)}
+              className="rounded-[6px] bg-yap-elevated px-[8px] py-[5px] text-yap-text"
+            >
+              +0.1с
             </button>
             <button
               type="button"
-              onClick={() => updateOffset(offsetMs + 200)}
-              className="rounded-[6px] bg-yap-hover px-[8px] py-[4px] text-yap-text"
+              onClick={() => nudgeSelectedLine(0.5)}
+              className="rounded-[6px] bg-yap-elevated px-[8px] py-[5px] text-yap-text"
             >
-              +200
+              +0.5с
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={stampSelectedLine}
+            className="flex h-[36px] w-full items-center justify-center gap-[6px] rounded-[10px] bg-yap-accent px-[12px] text-[13px] font-medium text-white hover:bg-yap-accent-hover active:scale-[0.98]"
+          >
+            <span>Привязать строку</span>
+            <span className="font-mono text-[12px] opacity-85 tabular-nums">
+              {formatSyncClock(Math.max(0, currentTime + offsetMs / 1000))}
+            </span>
+          </button>
+
+          <div className="flex items-center justify-between gap-[6px]">
+            <div className="flex items-center gap-[6px] text-[12px]">
+              <button
+                type="button"
+                onClick={cancelSyncMode}
+                className="h-[32px] rounded-[8px] border border-yap-border-strong bg-yap-window px-[10px] text-yap-muted hover:text-yap-text"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={resetSyncDraft}
+                className="h-[32px] rounded-[8px] border border-yap-border-strong bg-yap-window px-[10px] text-yap-muted hover:text-yap-text"
+              >
+                Сброс
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={syncSaving}
+              onClick={() => void handleSaveSynced()}
+              className="flex h-[32px] flex-none items-center gap-[6px] rounded-[8px] border border-yap-accent/50 bg-yap-active-row px-[14px] text-[12px] font-medium text-yap-accent-light disabled:opacity-60"
+            >
+              {syncSaving && <span className="kit-spinner text-[12px]" />}
+              <span>Сохранить</span>
             </button>
           </div>
         </div>
+      ) : (
+        hasSynced && (
+          <div className="mt-[8px] flex flex-none items-center justify-between rounded-[12px] border border-yap-border bg-yap-surface px-[10px] py-[6px] text-[12px]">
+            <span className="text-yap-muted">Сдвиг: {offsetMs > 0 ? `+${offsetMs}` : offsetMs} мс</span>
+            <div className="flex items-center gap-[4px]">
+              <button
+                type="button"
+                onClick={() => updateOffset(offsetMs - 200)}
+                className="rounded-[6px] bg-yap-hover px-[8px] py-[4px] text-yap-text"
+              >
+                -200
+              </button>
+              <button
+                type="button"
+                onClick={() => updateOffset(0)}
+                className="rounded-[6px] bg-yap-hover px-[8px] py-[4px] text-yap-muted"
+              >
+                0
+              </button>
+              <button
+                type="button"
+                onClick={() => updateOffset(offsetMs + 200)}
+                className="rounded-[6px] bg-yap-hover px-[8px] py-[4px] text-yap-text"
+              >
+                +200
+              </button>
+            </div>
+          </div>
+        )
       )}
 
       <div
@@ -343,7 +615,7 @@ function LyricsPage() {
         onTouchStart={pauseAutoCenter}
         onWheel={pauseAutoCenter}
         style={
-          hasSynced
+          !syncMode && hasSynced
             ? {
                 WebkitMaskImage:
                   'linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)',
@@ -352,9 +624,9 @@ function LyricsPage() {
               }
             : undefined
         }
-        className="my-[10px] flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-[20px] border border-yap-border bg-yap-surface px-[20px] [scrollbar-width:none]"
+        className="my-[10px] flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden rounded-[20px] border border-yap-border bg-yap-surface px-[18px] [scrollbar-width:none]"
       >
-        {lines.length === 0 ? (
+        {displayLines.length === 0 ? (
           <div className="my-auto flex flex-col items-center gap-[12px] py-[28px] text-center">
             <span className="text-[14px] text-yap-muted">Текст для этого трека не найден</span>
             {currentTrack && (
@@ -381,13 +653,68 @@ function LyricsPage() {
               </div>
             )}
           </div>
+        ) : syncMode ? (
+          <div className="flex w-full min-w-0 flex-col gap-[6px] py-[12px]">
+            {syncLines.map((line, i) => {
+              const isSelected = i === syncSelectedIndex;
+              const isPlayingHere = i === activeIndex;
+              return (
+                <div
+                  key={`${i}-${line.text}`}
+                  ref={(el) => {
+                    lineRefs.current.set(i, el);
+                  }}
+                  className={`flex w-full min-w-0 items-center gap-[10px] rounded-[12px] border px-[10px] py-[8px] ${
+                    isSelected
+                      ? 'border-yap-accent bg-yap-active-row'
+                      : isPlayingHere
+                        ? 'border-yap-accent/40 bg-yap-surface-alt'
+                        : 'border-yap-border bg-yap-window/40'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSyncSelectedIndex(i);
+                      if (line.time !== null && currentTrackPath) {
+                        commitSeek(currentTrackPath, Math.max(0, line.time - offsetMs / 1000));
+                      }
+                    }}
+                    className={`flex-none rounded-[8px] px-[8px] py-[4px] font-mono text-[11px] tabular-nums ${
+                      isPlayingHere
+                        ? 'bg-yap-accent text-white'
+                        : line.time !== null
+                          ? 'bg-yap-elevated text-yap-text'
+                          : 'bg-yap-surface-alt text-yap-muted'
+                    }`}
+                  >
+                    {line.time !== null ? formatSyncClock(line.time) : '--:--.--'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSyncSelectedIndex(i)}
+                    className={`min-w-0 flex-1 whitespace-normal break-normal [overflow-wrap:break-word] text-left text-[15px] leading-[1.35] ${
+                      isSelected
+                        ? 'font-semibold text-yap-text'
+                        : isPlayingHere
+                          ? 'font-medium text-yap-accent-light'
+                          : 'text-yap-muted'
+                    }`}
+                  >
+                    {line.text}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         ) : (
           <div
             className={`flex w-full min-w-0 flex-col items-center text-center ${
               hasSynced ? 'gap-[22px] py-[32dvh]' : 'gap-[16px] py-[28px]'
             }`}
           >
-            {lines.map((line, i) => {
+            {displayLines.map((line, i) => {
               const isActive = i === activeIndex;
               const isPast = hasSynced && activeIndex >= 0 && i < activeIndex;
               return (
@@ -404,7 +731,12 @@ function LyricsPage() {
                       commitSeek(currentTrackPath, Math.max(0, line.time - offsetMs / 1000));
                     }
                   }}
-                  className={`m-0 w-full max-w-full break-words [overflow-wrap:anywhere] px-[10px] text-center transition-[transform,scale,opacity,color] duration-250 ease-out will-change-[transform,opacity] ${
+                  style={
+                    lineTransitionMs > 0
+                      ? { transitionDuration: `${lineTransitionMs}ms` }
+                      : { transitionDuration: '0ms' }
+                  }
+                  className={`m-0 w-full max-w-full min-w-0 whitespace-normal break-normal [overflow-wrap:break-word] px-[10px] text-center transition-[transform,scale,opacity,color] ease-out will-change-[transform,opacity] ${
                     !hasSynced
                       ? 'text-[20px] font-medium leading-[1.45] text-yap-text/90'
                       : isActive
@@ -469,8 +801,6 @@ function LyricsPage() {
             <IconRepeat size={20} />
           </button>
         </div>
-
-        <PlayerBottomNav />
       </div>
 
       {editorOpen && (

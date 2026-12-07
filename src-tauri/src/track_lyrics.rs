@@ -57,6 +57,7 @@ pub(crate) async fn save_track_lyrics(
     background: Option<bool>,
     expected_fetched: Option<String>,
     sidecar: Option<bool>,
+    overwrite_sidecar: Option<bool>,
 ) -> Result<(), String> {
     if text.trim().is_empty() || text.len() > MAX_LYRICS_BYTES || text.contains('\0') {
         return Err("Недопустимый текст песни".into());
@@ -73,7 +74,13 @@ pub(crate) async fn save_track_lyrics(
         }
         crate::library::save_fetched_lyrics(&database, &path, &text)?;
         if sidecar == Some(true) {
-            write_lrc(&path, &text)?;
+            if overwrite_sidecar == Some(true) {
+                if let Err(error) = write_lrc_overwrite(&path, &text) {
+                    eprintln!("Lyrics sidecar overwrite: {error}");
+                }
+            } else {
+                write_lrc(&path, &text)?;
+            }
         } else {
             // Unsupported formats and files with existing lyrics keep the fetched version in the catalog.
             match catch_unwind(|| embed(&path, &text)) {
@@ -113,6 +120,31 @@ fn write_lrc(track: &Path, text: &str) -> LibraryResult<()> {
         Err(error) if error.error.kind() == ErrorKind::AlreadyExists => Ok(()),
         Err(error) => Err(error.error.into()),
     }
+}
+
+fn write_lrc_overwrite(track: &Path, text: &str) -> LibraryResult<()> {
+    let path = track.with_extension("lrc");
+    let parent = path.parent().ok_or("Missing track directory")?;
+    let mut staged = tempfile::NamedTempFile::new_in(parent)?;
+    staged.write_all(text.as_bytes())?;
+    staged.as_file().sync_all()?;
+    staged.persist(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn overwrite_sidecar_updates_existing_lrc_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let track = folder.path().join("song.mp3");
+    let first = "[00:01.00] Old\n";
+    let updated = "[00:02.50] Synced\n";
+    write_lrc(&track, first).unwrap();
+    write_lrc_overwrite(&track, updated).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(track.with_extension("lrc")).unwrap(),
+        updated
+    );
 }
 
 #[cfg(test)]

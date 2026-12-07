@@ -4,6 +4,7 @@ import { IconDisc, IconPause, IconPlay, IconSkipForward } from '@/components/Ico
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
 import { useTrackCover } from '@/hooks/useTrackCover';
 import { usePlayerStore } from '@/stores/playerStore';
+import { cancelPlayerCollapse } from '@/stores/playerTransitionStore';
 import { formatPlaybackTime } from '@/utils/formatPlaybackTime';
 
 function MiniPlayerSubtitle({ artist, fallbackDuration }: { artist: string; fallbackDuration: number }) {
@@ -92,6 +93,7 @@ export function MiniPlayer() {
       {...horizontalSwipeProps}
       onClick={() => {
         if (consumeDidSwipe()) return;
+        cancelPlayerCollapse();
         void navigate({ to: '/player' });
       }}
       onKeyDown={(e) => {

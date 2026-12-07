@@ -11,15 +11,14 @@ import {
   IconSkipForward,
   IconTrack,
 } from '@/components/Icons';
-import { PlayerBottomNav } from '@/components/PlayerBottomNav';
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
 import { useSwipeDown } from '@/hooks/useSwipeDown';
 import { useTrackCover } from '@/hooks/useTrackCover';
 import { usePlayerStore } from '@/stores/playerStore';
 import { useTrackActionsStore } from '@/stores/trackActionsStore';
+import { collapsePlayer } from '@/stores/playerTransitionStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { formatPlaybackTime } from '@/utils/formatPlaybackTime';
-import { getLastLibraryPath } from '@/utils/playerNavigation';
 
 export const Route = createFileRoute('/player')({
   component: PlayerPage,
@@ -118,8 +117,11 @@ function PlayerPage() {
   const { coverSrc: nextCoverUrl } = useTrackCover(nextTrackPath ?? undefined, true, 720);
   const { coverSrc: prevCoverUrl } = useTrackCover(prevTrackPath ?? undefined, true, 720);
 
-  const collapse = () => void navigate({ to: getLastLibraryPath(), replace: true });
-  const { swipeProps, swipeStyle } = useSwipeDown({ onDismiss: collapse });
+  const collapse = (dy = 0) => collapsePlayer(navigate, dy);
+  const { swipeProps, swipeStyle } = useSwipeDown({
+    onDismiss: (dy) => collapse(dy ?? 0),
+    keepOffsetOnDismiss: true,
+  });
   const trackKey = `${queueGeneration}:${queueIndex}:${currentTrackPath ?? ''}`;
   const { offsetX, animating, horizontalSwipeProps, swipeTrackStyle, consumeDidSwipe, triggerSwipe } = useHorizontalSwipe({
     onSwipeLeft: playNext,
@@ -155,7 +157,7 @@ function PlayerPage() {
     <main
       {...swipeProps}
       style={swipeStyle}
-      className="flex h-full min-h-full flex-col justify-between px-[16px] pb-[max(18px,env(safe-area-inset-bottom))] pt-[6px]"
+      className="flex h-full min-h-full flex-col justify-between"
     >
       <div className="flex-none">
         <div className="mx-auto mb-[6px] h-[4px] w-[36px] rounded-full bg-yap-elevated" />
@@ -164,7 +166,7 @@ function PlayerPage() {
           <button
             type="button"
             aria-label="Свернуть плеер"
-            onClick={collapse}
+            onClick={() => collapse(0)}
             className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-yap-surface/65 text-yap-text hover:bg-yap-hover"
           >
             <IconChevronDown size={20} />
@@ -381,10 +383,6 @@ function PlayerPage() {
           </button>
         </div>
         </div>
-      </div>
-
-      <div className="flex-none pt-[6px]">
-        <PlayerBottomNav />
       </div>
     </main>
   );

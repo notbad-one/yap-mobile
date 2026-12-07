@@ -2,13 +2,20 @@ import { useRef, useState } from 'preact/hooks';
 import { getAnimDuration } from '@/utils/animation';
 
 type SwipeDownOptions = {
-  onDismiss: () => void;
+  onDismiss: (offsetY?: number) => void;
   threshold?: number;
   disabled?: boolean;
+  keepOffsetOnDismiss?: boolean;
 };
 
-export function useSwipeDown({ onDismiss, threshold = 72, disabled = false }: SwipeDownOptions) {
+export function useSwipeDown({
+  onDismiss,
+  threshold = 72,
+  disabled = false,
+  keepOffsetOnDismiss = false,
+}: SwipeDownOptions) {
   const [offsetY, setOffsetY] = useState(0);
+  const offsetYRef = useRef(0);
   const startYRef = useRef<number | null>(null);
   const startXRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
@@ -49,27 +56,41 @@ export function useSwipeDown({ onDismiss, threshold = 72, disabled = false }: Sw
     }
 
     if (activeRef.current && dy > 0) {
-      setOffsetY(Math.min(dy * 0.75, 220));
+      const next = Math.min(dy * 0.78, 260);
+      offsetYRef.current = next;
+      setOffsetY(next);
     }
   };
 
   const finish = () => {
     if (activeRef.current) {
       const elapsed = Date.now() - startTimeRef.current;
-      const shouldDismiss = offsetY >= threshold || (offsetY >= 38 && elapsed < 220);
-      setOffsetY(0);
+      const currentY = offsetYRef.current;
+      const shouldDismiss = currentY >= threshold || (currentY >= 38 && elapsed < 220);
       startYRef.current = null;
       startXRef.current = null;
       activeRef.current = false;
       if (shouldDismiss) {
-        onDismiss();
+        if (!keepOffsetOnDismiss) {
+          offsetYRef.current = 0;
+          setOffsetY(0);
+        }
+        onDismiss(currentY);
+        return;
       }
+      offsetYRef.current = 0;
+      setOffsetY(0);
       return;
     }
     startYRef.current = null;
     startXRef.current = null;
-    if (offsetY !== 0) setOffsetY(0);
+    if (offsetYRef.current !== 0) {
+      offsetYRef.current = 0;
+      setOffsetY(0);
+    }
   };
+
+  const springMs = getAnimDuration(260);
 
   return {
     swipeProps: {
@@ -81,14 +102,15 @@ export function useSwipeDown({ onDismiss, threshold = 72, disabled = false }: Sw
     swipeStyle:
       offsetY > 0
         ? {
-            transform: `translateY(${offsetY}px)`,
+            transform: `translate3d(0, ${offsetY}px, 0)`,
             transition: 'none',
           }
         : {
-            transform: 'translateY(0px)',
-            transition: getAnimDuration(260) > 0
-              ? `transform ${getAnimDuration(260)}ms cubic-bezier(0.22, 1, 0.36, 1)`
-              : 'none',
+            transform: 'translate3d(0, 0, 0)',
+            transition:
+              springMs > 0
+                ? `transform ${springMs}ms cubic-bezier(0.22, 1, 0.36, 1)`
+                : 'none',
           },
   };
 }

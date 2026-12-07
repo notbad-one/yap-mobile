@@ -45,6 +45,8 @@
   :root {
     color-scheme: dark;
     --yap-anim-scale: 1;
+    --yap-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+    --yap-ease-exit: cubic-bezier(0.32, 0.72, 0, 1);
     --yap-background: #050506;
     --yap-surface: #101012;
     --yap-surface-alt: #141418;
