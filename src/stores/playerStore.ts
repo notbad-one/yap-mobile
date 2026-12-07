@@ -267,17 +267,20 @@ const applySnapshot = (snapshot: AudioSnapshot) => {
   }
   lastSnapshot = snapshot;
   const state = usePlayerStore.getState();
-  const currentTrack = snapshot.path === state.currentTrackPath
-    ? state.currentTrack
-    : snapshot.path === state.nextTrackPath
-      ? state.nextTrack
-      : snapshot.path === state.prevTrackPath
-        ? state.prevTrack
-        : null;
+  const resolveKnownTrack = (path: string | null) => {
+    if (!path) return null;
+    if (path === state.currentTrackPath) return state.currentTrack;
+    if (path === state.nextTrackPath) return state.nextTrack;
+    if (path === state.prevTrackPath) return state.prevTrack;
+    return null;
+  };
+  const currentTrack = resolveKnownTrack(snapshot.path);
   const nextMetadataPath = snapshot.nextPath ?? null;
   const prevMetadataPath = snapshot.previousPath ?? null;
   const nextTrackChanged = nextMetadataPath !== prefetchedPath;
   const prevTrackChanged = prevMetadataPath !== prefetchedPrevPath;
+  const nextTrack = nextTrackChanged ? resolveKnownTrack(nextMetadataPath) : state.nextTrack;
+  const prevTrack = prevTrackChanged ? resolveKnownTrack(prevMetadataPath) : state.prevTrack;
 
   usePlayerStore.setState({
     queueGeneration: snapshot.queueGeneration,
@@ -287,9 +290,9 @@ const applySnapshot = (snapshot: AudioSnapshot) => {
     currentTrack,
     currentTrackPath: snapshot.path,
     nextTrackPath: snapshot.nextPath,
-    nextTrack: nextTrackChanged ? null : state.nextTrack,
+    nextTrack,
     prevTrackPath: prevMetadataPath,
-    prevTrack: prevTrackChanged ? null : state.prevTrack,
+    prevTrack,
     clipId: snapshot.clipId,
     timeline: snapshot.timeline,
     playing: snapshot.playing,

@@ -97,12 +97,26 @@ function loadCoverOnce(
           : invoke<ArrayBuffer | number[]>('get_cover', { path: key, maxSize }),
     cancelled,
   )
-    .then((result) => {
+    .then(async (result) => {
       if (result === undefined) return undefined;
       const bytes = new Uint8Array(
         result instanceof ArrayBuffer ? result : Uint8Array.from(result).buffer,
       );
       const src = bytes.length ? URL.createObjectURL(new Blob([bytes])) : undefined;
+      if (src) {
+        await new Promise<void>((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            if (typeof img.decode === 'function') {
+              void img.decode().catch(() => undefined).finally(resolve);
+            } else {
+              resolve();
+            }
+          };
+          img.onerror = () => resolve();
+          img.src = src;
+        });
+      }
       touchCache(cacheKey, src ?? null);
       return src;
     })

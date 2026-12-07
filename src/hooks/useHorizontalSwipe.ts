@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 type HorizontalSwipeOptions = {
   onSwipeLeft: () => void;
@@ -6,13 +6,21 @@ type HorizontalSwipeOptions = {
   canSwipeLeft?: boolean;
   canSwipeRight?: boolean;
   slideWidth?: number;
+  slideGap?: number;
+  containerRef?: { current: HTMLElement | null };
+  trackKey?: string | null;
   threshold?: number;
 };
 
-function isInteractiveInput(target: EventTarget | null): boolean {
+function isInteractiveTarget(target: EventTarget | null): boolean {
   let el = target instanceof HTMLElement ? target : null;
   while (el) {
-    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
+    if (
+      el.tagName === 'INPUT' ||
+      el.tagName === 'TEXTAREA' ||
+      el.tagName === 'SELECT' ||
+      el.dataset.noSwipe === 'true'
+    ) {
       return true;
     }
     el = el.parentElement;
@@ -26,10 +34,14 @@ export function useHorizontalSwipe({
   canSwipeLeft = true,
   canSwipeRight = true,
   slideWidth = 358,
+  slideGap = 0,
+  containerRef,
+  trackKey,
   threshold = 58,
 }: HorizontalSwipeOptions) {
   const [offsetX, setOffsetX] = useState(0);
   const [animating, setAnimating] = useState(false);
+  const [lockedFromKey, setLockedFromKey] = useState<string | null>(null);
   const startXRef = useRef<number | null>(null);
   const startYRef = useRef<number | null>(null);
   const startTimeRef = useRef(0);
@@ -37,20 +49,44 @@ export function useHorizontalSwipe({
   const offsetRef = useRef(0);
   const didSwipeRef = useRef(false);
   const settleTimerRef = useRef<number | null>(null);
+  const lockedTimerRef = useRef<number | null>(null);
+  const trackKeyRef = useRef<string | null>(trackKey ?? null);
+  trackKeyRef.current = trackKey ?? null;
+
+  const trackChangedSinceCommit =
+    lockedFromKey !== null && (trackKey ?? null) !== lockedFromKey;
+  const effectiveOffsetX = trackChangedSinceCommit ? 0 : offsetX;
+  const effectiveAnimating = trackChangedSinceCommit ? false : animating;
+
+  useLayoutEffect(() => {
+    if (!trackChangedSinceCommit) return;
+    if (lockedTimerRef.current !== null) {
+      window.clearTimeout(lockedTimerRef.current);
+      lockedTimerRef.current = null;
+    }
+    setLockedFromKey(null);
+    offsetRef.current = 0;
+    setOffsetX(0);
+    setAnimating(false);
+  }, [trackChangedSinceCommit]);
 
   useEffect(() => {
     return () => {
       if (settleTimerRef.current !== null) {
         window.clearTimeout(settleTimerRef.current);
       }
+      if (lockedTimerRef.current !== null) {
+        window.clearTimeout(lockedTimerRef.current);
+      }
     };
   }, []);
 
+  const getSlideDistance = () => (containerRef?.current?.clientWidth || slideWidth) + slideGap;
+
   const begin = (clientX: number, clientY: number, target: EventTarget | null) => {
-    if (isInteractiveInput(target)) return;
-    if (settleTimerRef.current !== null) {
-      window.clearTimeout(settleTimerRef.current);
-      settleTimerRef.current = null;
+    if (isInteractiveTarget(target)) return;
+    if (settleTimerRef.current !== null || (lockedFromKey !== null && !trackChangedSinceCommit)) {
+      return;
     }
     setAnimating(false);
     startXRef.current = clientX;
@@ -81,11 +117,12 @@ export function useHorizontalSwipe({
     }
 
     if (axisRef.current === 'x') {
+      const distance = getSlideDistance();
       let nextOffset = dx;
       if ((nextOffset < 0 && !canSwipeLeft) || (nextOffset > 0 && !canSwipeRight)) {
         nextOffset *= 0.25;
       }
-      const clamped = Math.max(-slideWidth, Math.min(slideWidth, nextOffset));
+      const clamped = Math.max(-distance, Math.min(distance, nextOffset));
       offsetRef.current = clamped;
       setOffsetX(clamped);
     }
@@ -101,8 +138,10 @@ export function useHorizontalSwipe({
     axisRef.current = null;
 
     if (locked !== 'x') {
-      offsetRef.current = 0;
-      setOffsetX(0);
+      if (settleTimerRef.current === null && lockedFromKey === null) {
+        offsetRef.current = 0;
+        setOffsetX(0);
+      }
       return;
     }
 
@@ -111,15 +150,30 @@ export function useHorizontalSwipe({
     const commitPrev = canSwipeRight && (dx >= threshold || (dx > 0 && fastFlick));
 
     if (commitNext || commitPrev) {
-      const targetX = commitNext ? -slideWidth : slideWidth;
+      const distance = getSlideDistance();
+      const targetX = commitNext ? -distance : distance;
+      const originKey = trackKeyRef.current;
       setAnimating(true);
       offsetRef.current = targetX;
       setOffsetX(targetX);
       settleTimerRef.current = window.setTimeout(() => {
         settleTimerRef.current = null;
         setAnimating(false);
-        offsetRef.current = 0;
-        setOffsetX(0);
+        if (originKey !== null) {
+          setLockedFromKey(originKey);
+          if (lockedTimerRef.current !== null) {
+            window.clearTimeout(lockedTimerRef.current);
+          }
+          lockedTimerRef.current = window.setTimeout(() => {
+            lockedTimerRef.current = null;
+            setLockedFromKey(null);
+            offsetRef.current = 0;
+            setOffsetX(0);
+          }, 450);
+        } else {
+          offsetRef.current = 0;
+          setOffsetX(0);
+        }
         if (commitNext) onSwipeLeft();
         else onSwipeRight();
       }, 170);
@@ -163,13 +217,14 @@ export function useHorizontalSwipe({
   };
 
   const swipeTrackStyle = {
-    transform: `translate3d(${offsetX}px, 0, 0)`,
-    transition: animating ? 'transform 170ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+    transform: `translate3d(${effectiveOffsetX}px, 0, 0)`,
+    transition: effectiveAnimating ? 'transform 170ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+    willChange: effectiveAnimating || effectiveOffsetX !== 0 ? 'transform' : undefined,
   };
 
   return {
-    offsetX,
-    animating,
+    offsetX: effectiveOffsetX,
+    animating: effectiveAnimating,
     horizontalSwipeProps: {
       onTouchStart,
       onTouchMove,

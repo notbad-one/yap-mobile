@@ -1,4 +1,5 @@
 import { useNavigate } from '@tanstack/react-router';
+import { useRef } from 'preact/hooks';
 import { IconDisc, IconPause, IconPlay, IconSkipForward } from '@/components/Icons';
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
 import { useTrackCover } from '@/hooks/useTrackCover';
@@ -10,7 +11,7 @@ function MiniPlayerSubtitle({ artist, fallbackDuration }: { artist: string; fall
   const duration = usePlayerStore((s) => s.duration);
   const totalDuration = duration || fallbackDuration;
   return (
-    <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-yap-muted">
+    <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-yap-muted tabular-nums">
       {artist} · {formatPlaybackTime(currentTime)} / {formatPlaybackTime(totalDuration)}
     </p>
   );
@@ -34,6 +35,9 @@ function MiniPlayerProgress({ fallbackDuration }: { fallbackDuration: number }) 
 
 export function MiniPlayer() {
   const navigate = useNavigate();
+  const trackRef = useRef<HTMLDivElement>(null);
+  const queueGeneration = usePlayerStore((s) => s.queueGeneration);
+  const queueIndex = usePlayerStore((s) => s.queueIndex);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const currentTrackPath = usePlayerStore((s) => s.currentTrackPath);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
@@ -48,12 +52,16 @@ export function MiniPlayer() {
   const { coverSrc: coverUrl } = useTrackCover(currentTrackPath ?? undefined, true, 160);
   const { coverSrc: nextCoverUrl } = useTrackCover(nextTrackPath ?? undefined, true, 160);
   const { coverSrc: prevCoverUrl } = useTrackCover(prevTrackPath ?? undefined, true, 160);
+  const trackKey = `${queueGeneration}:${queueIndex}:${currentTrackPath ?? ''}`;
   const { offsetX, animating, horizontalSwipeProps, swipeTrackStyle, consumeDidSwipe } = useHorizontalSwipe({
     onSwipeLeft: playNext,
     onSwipeRight: playPrevious,
     canSwipeLeft: Boolean(nextTrackPath || currentTrackPath),
     canSwipeRight: Boolean(prevTrackPath || currentTrackPath),
     slideWidth: 250,
+    slideGap: 16,
+    containerRef: trackRef,
+    trackKey,
     threshold: 48,
   });
 
@@ -70,9 +78,11 @@ export function MiniPlayer() {
   const nextTitle = nextTrack?.name ?? nextTrackPath?.split(/[\\/]/).pop() ?? title;
   const nextArtist =
     nextTrack?.artists && nextTrack.artists.length > 0 ? nextTrack.artists.join(', ') : artist;
+  const nextDuration = nextTrack?.duration || 0;
   const prevTitle = prevTrack?.name ?? prevTrackPath?.split(/[\\/]/).pop() ?? title;
   const prevArtist =
     prevTrack?.artists && prevTrack.artists.length > 0 ? prevTrack.artists.join(', ') : artist;
+  const prevDuration = prevTrack?.duration || 0;
   const showAdjacent = offsetX !== 0 || animating;
 
   return (
@@ -90,19 +100,20 @@ export function MiniPlayer() {
           void navigate({ to: '/player' });
         }
       }}
-      className="flex h-[80px] w-full touch-pan-y select-none flex-col justify-between overflow-hidden rounded-[18px] border border-yap-border-strong bg-yap-window px-[14px] py-[11px] active:opacity-90"
+      className="flex h-[80px] w-full touch-pan-y select-none flex-col justify-between overflow-hidden rounded-[18px] border border-yap-border-strong bg-yap-window px-[14px] py-[11px]"
     >
       <div className="flex w-full items-center justify-between gap-[12px]">
         <div className="min-w-0 flex-1 overflow-hidden">
-          <div style={swipeTrackStyle} className="relative">
+          <div ref={trackRef} style={swipeTrackStyle} className="relative">
             {showAdjacent && prevTrackPath && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute right-full top-0 flex w-full items-center gap-[12px] pr-[16px]"
+                style={{ right: 'calc(100% + 16px)' }}
+                className="pointer-events-none absolute top-0 flex w-full items-center gap-[12px]"
               >
                 <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-yap-accent">
                   {prevCoverUrl ? (
-                    <img src={prevCoverUrl} alt="" decoding="async" className="h-full w-full object-cover" />
+                    <img src={prevCoverUrl} alt="" decoding="sync" className="h-full w-full object-cover" />
                   ) : (
                     <IconDisc size={24} className="text-white" />
                   )}
@@ -111,8 +122,8 @@ export function MiniPlayer() {
                   <p className="m-0 truncate text-[15px] font-medium leading-[1.22] text-yap-text">
                     {prevTitle}
                   </p>
-                  <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-yap-muted">
-                    {prevArtist}
+                  <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-yap-muted tabular-nums">
+                    {prevArtist} · 0:00 / {formatPlaybackTime(prevDuration)}
                   </p>
                 </div>
               </div>
@@ -121,7 +132,7 @@ export function MiniPlayer() {
             <div className="flex min-w-0 items-center gap-[12px]">
               <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-yap-accent">
                 {coverUrl ? (
-                  <img src={coverUrl} alt="" decoding="async" className="yap-cover-fade h-full w-full object-cover" />
+                  <img src={coverUrl} alt="" decoding="sync" className="h-full w-full object-cover" />
                 ) : (
                   <IconDisc size={24} className="text-white" />
                 )}
@@ -138,11 +149,12 @@ export function MiniPlayer() {
             {showAdjacent && nextTrackPath && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-full top-0 flex w-full items-center gap-[12px] pl-[16px]"
+                style={{ left: 'calc(100% + 16px)' }}
+                className="pointer-events-none absolute top-0 flex w-full items-center gap-[12px]"
               >
                 <div className="flex h-[48px] w-[48px] flex-none items-center justify-center overflow-hidden rounded-[12px] bg-yap-accent">
                   {nextCoverUrl ? (
-                    <img src={nextCoverUrl} alt="" decoding="async" className="h-full w-full object-cover" />
+                    <img src={nextCoverUrl} alt="" decoding="sync" className="h-full w-full object-cover" />
                   ) : (
                     <IconDisc size={24} className="text-white" />
                   )}
@@ -151,8 +163,8 @@ export function MiniPlayer() {
                   <p className="m-0 truncate text-[15px] font-medium leading-[1.22] text-yap-text">
                     {nextTitle}
                   </p>
-                  <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-yap-muted">
-                    {nextArtist}
+                  <p className="m-0 mt-[3px] truncate text-[13px] font-normal leading-[1.22] text-yap-muted tabular-nums">
+                    {nextArtist} · 0:00 / {formatPlaybackTime(nextDuration)}
                   </p>
                 </div>
               </div>
@@ -160,7 +172,7 @@ export function MiniPlayer() {
           </div>
         </div>
 
-        <div className="flex flex-none items-center gap-[10px]">
+        <div data-no-swipe="true" className="flex flex-none items-center gap-[10px]">
           <button
             type="button"
             aria-label={playing ? 'Пауза' : 'Воспроизвести'}

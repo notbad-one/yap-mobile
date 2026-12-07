@@ -40,7 +40,7 @@ export function useSwipeDown({ onDismiss, threshold = 72, disabled = false }: Sw
     if (!activeRef.current) {
       if (dy > 10 && dy > dx * 1.2) {
         activeRef.current = true;
-      } else if (dy < -8 || dx > 16) {
+      } else if (dy < -8 || (dx > 10 && dx >= dy)) {
         startYRef.current = null;
         startXRef.current = null;
         return;

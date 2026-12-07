@@ -83,7 +83,7 @@ function PlayerSeekBar({
           style={{ left: `${progress}%` }}
         />
       </div>
-      <div className="flex items-center justify-between text-[12px] text-yap-muted">
+      <div className="flex items-center justify-between text-[12px] text-yap-muted tabular-nums">
         <span>{formatPlaybackTime(displayTime)}</span>
         <span>{formatPlaybackTime(totalDuration)}</span>
       </div>
@@ -93,6 +93,8 @@ function PlayerSeekBar({
 
 function PlayerPage() {
   const navigate = useNavigate();
+  const queueGeneration = usePlayerStore((s) => s.queueGeneration);
+  const queueIndex = usePlayerStore((s) => s.queueIndex);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const currentTrackPath = usePlayerStore((s) => s.currentTrackPath);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
@@ -110,18 +112,23 @@ function PlayerPage() {
 
   const openMenu = useTrackActionsStore((s) => s.openMenu);
   const carouselRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const { coverSrc: coverUrl } = useTrackCover(currentTrackPath ?? undefined, true, 720);
   const { coverSrc: nextCoverUrl } = useTrackCover(nextTrackPath ?? undefined, true, 720);
   const { coverSrc: prevCoverUrl } = useTrackCover(prevTrackPath ?? undefined, true, 720);
 
   const collapse = () => void navigate({ to: getLastLibraryPath(), replace: true });
   const { swipeProps, swipeStyle } = useSwipeDown({ onDismiss: collapse });
+  const trackKey = `${queueGeneration}:${queueIndex}:${currentTrackPath ?? ''}`;
   const { offsetX, animating, horizontalSwipeProps, swipeTrackStyle, consumeDidSwipe } = useHorizontalSwipe({
     onSwipeLeft: playNext,
     onSwipeRight: playPrevious,
     canSwipeLeft: Boolean(nextTrackPath || currentTrackPath),
     canSwipeRight: Boolean(prevTrackPath || currentTrackPath),
-    slideWidth: carouselRef.current?.clientWidth || 358,
+    slideWidth: 358,
+    slideGap: 16,
+    containerRef: trackRef,
+    trackKey,
   });
 
   const title = currentTrack?.name ?? currentTrackPath?.split(/[\\/]/).pop() ?? 'Ничего не играет';
@@ -202,16 +209,17 @@ function PlayerPage() {
           {...horizontalSwipeProps}
           className="-mx-[16px] touch-pan-y select-none overflow-hidden px-[16px]"
         >
-          <div style={swipeTrackStyle} className="relative">
+          <div ref={trackRef} style={swipeTrackStyle} className="relative">
             {showAdjacent && prevTrackPath && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute right-full top-0 flex w-full flex-col gap-[16px] pr-[32px]"
+                style={{ right: 'calc(100% + 16px)' }}
+                className="pointer-events-none absolute top-0 flex w-full flex-col gap-[16px]"
               >
                 <div className="flex flex-col items-center">
                   <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-yap-artwork-border bg-yap-artwork-player">
                     {prevCoverUrl ? (
-                      <img src={prevCoverUrl} alt="" decoding="async" className="h-full w-full object-cover" />
+                      <img src={prevCoverUrl} alt="" decoding="sync" className="h-full w-full object-cover" />
                     ) : (
                       <IconTrack size={96} className="text-yap-search-accent" />
                     )}
@@ -230,7 +238,7 @@ function PlayerPage() {
               <div className="flex flex-col items-center">
                 <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-yap-artwork-border bg-yap-artwork-player">
                   {coverUrl ? (
-                    <img src={coverUrl} alt={title} decoding="async" className="yap-cover-fade h-full w-full object-cover" />
+                    <img src={coverUrl} alt={title} decoding="sync" className="h-full w-full object-cover" />
                   ) : (
                     <IconTrack size={96} className="text-yap-search-accent" />
                   )}
@@ -249,7 +257,7 @@ function PlayerPage() {
                           params: { albumId: currentTrack.albumId },
                         });
                       }}
-                      className="block w-full truncate text-left text-[24px] font-medium leading-[1.21] text-yap-text hover:text-yap-accent-light active:opacity-75"
+                      className="block w-full truncate text-left text-[24px] font-medium leading-[1.21] text-yap-text hover:text-yap-accent-light"
                     >
                       {title}
                     </button>
@@ -267,7 +275,7 @@ function PlayerPage() {
                             if (consumeDidSwipe()) return;
                             void navigate({ to: '/artists/$artistId', params: { artistId: name } });
                           }}
-                          className="truncate text-left text-[16px] font-normal text-yap-muted hover:text-yap-text active:opacity-75"
+                          className="truncate text-left text-[16px] font-normal text-yap-muted hover:text-yap-text"
                         >
                           {name}
                         </button>
@@ -284,12 +292,13 @@ function PlayerPage() {
             {showAdjacent && nextTrackPath && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-full top-0 flex w-full flex-col gap-[16px] pl-[32px]"
+                style={{ left: 'calc(100% + 16px)' }}
+                className="pointer-events-none absolute top-0 flex w-full flex-col gap-[16px]"
               >
                 <div className="flex flex-col items-center">
                   <div className="flex aspect-square max-h-[43dvh] w-full max-w-[350px] items-center justify-center overflow-hidden rounded-[22px] border border-yap-artwork-border bg-yap-artwork-player">
                     {nextCoverUrl ? (
-                      <img src={nextCoverUrl} alt="" decoding="async" className="h-full w-full object-cover" />
+                      <img src={nextCoverUrl} alt="" decoding="sync" className="h-full w-full object-cover" />
                     ) : (
                       <IconTrack size={96} className="text-yap-search-accent" />
                     )}

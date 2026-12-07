@@ -146,7 +146,9 @@ function LyricsPage() {
     const lineRect = lineEl.getBoundingClientRect();
     const targetTop = Math.max(
       0,
-      container.scrollTop + (lineRect.top - containerRect.top) - (container.clientHeight - lineRect.height) / 2,
+      Math.round(
+        container.scrollTop + (lineRect.top - containerRect.top) - (container.clientHeight - lineRect.height) / 2,
+      ),
     );
     container.scrollTo({
       top: targetTop,
@@ -377,14 +379,14 @@ function LyricsPage() {
                       commitSeek(currentTrackPath, Math.max(0, line.time - offsetMs / 1000));
                     }
                   }}
-                  className={`m-0 w-full text-center transition-all duration-300 ease-out ${
+                  className={`m-0 w-full px-[10px] text-center transition-[transform,scale,opacity,color] duration-250 ease-out will-change-[transform,opacity] ${
                     !hasSynced
                       ? 'text-[20px] font-medium leading-[1.45] text-yap-text/90'
                       : isActive
-                        ? 'scale-[1.03] text-[26px] font-bold leading-[1.28] text-yap-text'
+                        ? 'scale-[1.04] text-[24px] font-bold leading-[1.32] text-yap-text opacity-100'
                         : isPast
-                          ? 'text-[21px] font-semibold leading-[1.34] text-yap-muted/60 hover:text-yap-text'
-                          : 'text-[21px] font-semibold leading-[1.34] text-yap-muted hover:text-yap-text'
+                          ? 'scale-[0.94] text-[24px] font-bold leading-[1.32] text-yap-muted opacity-45 hover:opacity-85'
+                          : 'scale-[0.95] text-[24px] font-bold leading-[1.32] text-yap-muted opacity-75 hover:opacity-100'
                   }`}
                 >
                   {line.text}
