@@ -1,4 +1,5 @@
 import { Link, useRouterState } from '@tanstack/react-router';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { IconLyrics, IconQueue, IconTrack } from '@/components/Icons';
 import { cancelPlayerCollapse, playerTabIndex } from '@/stores/playerTransitionStore';
 import { getAnimDuration } from '@/utils/animation';
@@ -9,10 +10,65 @@ const PLAYER_TABS = [
   { to: '/file-info', label: 'О файле', Icon: IconTrack },
 ] as const;
 
+function slotTransform(slotIdx: number, scale: number) {
+  return `translate3d(calc(${slotIdx} * (100% + 5px)), 0, 0) scale(${scale})`;
+}
+
 export function PlayerBottomNav() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const activeIdx = playerTabIndex(pathname);
-  const pillMs = getAnimDuration(230);
+  const pillRef = useRef<HTMLDivElement>(null);
+  const animRef = useRef<Animation | null>(null);
+  const prevIdxRef = useRef<number>(activeIdx);
+  const lastSlotRef = useRef<number>(activeIdx >= 0 ? activeIdx : 0);
+
+  if (activeIdx >= 0) {
+    lastSlotRef.current = activeIdx;
+  }
+  const restSlot = activeIdx >= 0 ? activeIdx : lastSlotRef.current;
+
+  useLayoutEffect(() => {
+    const prevIdx = prevIdxRef.current;
+    prevIdxRef.current = activeIdx;
+    const pill = pillRef.current;
+    if (!pill || prevIdx === activeIdx) return;
+
+    const pillMs = getAnimDuration(220);
+    if (pillMs === 0 || typeof pill.animate !== 'function') {
+      animRef.current?.cancel();
+      animRef.current = null;
+      return;
+    }
+
+    const fromSlot = prevIdx >= 0 ? prevIdx : restSlot;
+    const fromTransform =
+      animRef.current && getComputedStyle(pill).transform !== 'none'
+        ? getComputedStyle(pill).transform
+        : slotTransform(fromSlot, prevIdx >= 0 ? 1 : 0.92);
+    const toTransform = slotTransform(restSlot, activeIdx >= 0 ? 1 : 0.92);
+    const fromOpacity = prevIdx >= 0 ? Number(getComputedStyle(pill).opacity || '1') : 0;
+    const toOpacity = activeIdx >= 0 ? 1 : 0;
+
+    animRef.current?.cancel();
+    const anim = pill.animate(
+      [
+        { transform: fromTransform, opacity: fromOpacity },
+        { transform: toTransform, opacity: toOpacity },
+      ],
+      {
+        duration: pillMs,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fill: 'none',
+      },
+    );
+    animRef.current = anim;
+    anim.onfinish = () => {
+      if (animRef.current === anim) animRef.current = null;
+    };
+    anim.oncancel = () => {
+      if (animRef.current === anim) animRef.current = null;
+    };
+  }, [activeIdx, restSlot]);
 
   return (
     <nav
@@ -21,17 +77,12 @@ export function PlayerBottomNav() {
     >
       <div className="relative grid h-full w-full grid-cols-3 gap-[5px]">
         <div
+          ref={pillRef}
           aria-hidden="true"
           style={{
             width: 'calc((100% - 10px) / 3)',
-            transform: `translate3d(calc(${Math.max(0, activeIdx)} * (100% + 5px)), 0, 0) scale(${
-              activeIdx >= 0 ? 1 : 0.92
-            })`,
+            transform: slotTransform(restSlot, activeIdx >= 0 ? 1 : 0.92),
             opacity: activeIdx >= 0 ? 1 : 0,
-            transition:
-              pillMs > 0
-                ? `transform ${pillMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${Math.round(pillMs * 0.8)}ms ease-out`
-                : 'none',
           }}
           className="pointer-events-none absolute inset-y-0 left-0 rounded-[25px] bg-yap-accent will-change-transform"
         />

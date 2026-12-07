@@ -43,6 +43,7 @@ function RootLayout() {
   const hasMiniPlayer = usePlayerStore((s) => Boolean(s.currentTrackPath || s.currentTrack));
   const hasPreview = usePlayerStore((s) => Boolean(s.preview));
   const playerClosing = usePlayerTransitionStore((s) => s.closing);
+  const collapseOffsetY = usePlayerTransitionStore((s) => s.startOffsetY);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -50,9 +51,18 @@ function RootLayout() {
   const activeTabAnimRef = useRef<Animation | null>(null);
   const activeRouteRef = useRef(pathname);
   const prevPathRef = useRef<string | null>(null);
+  const skipPageEnterPathRef = useRef<string | null>(null);
   const restoringRef = useRef(false);
 
   const [playerExpanded, setPlayerExpanded] = useState(inPlayerSuite);
+  if (inPlayerSuite) {
+    skipPageEnterPathRef.current = null;
+  } else if (prevPathRef.current !== null && isPlayerRoute(prevPathRef.current)) {
+    skipPageEnterPathRef.current = pathname;
+  } else if (skipPageEnterPathRef.current !== pathname) {
+    skipPageEnterPathRef.current = null;
+  }
+  const returningFromPlayer = skipPageEnterPathRef.current === pathname;
 
   useEffect(() => {
     recordNonPlayerRoute(pathname);
@@ -68,12 +78,24 @@ function RootLayout() {
       setPlayerExpanded(false);
       activeTabAnimRef.current?.cancel();
       activeTabAnimRef.current = null;
+      if (prevPath !== null && isPlayerRoute(prevPath) && contentRef.current) {
+        const revealMs = getAnimDuration(150);
+        if (revealMs > 0 && typeof contentRef.current.animate === 'function') {
+          contentRef.current.animate(
+            [
+              { opacity: 0.78, transform: 'translate3d(0, -4px, 0)' },
+              { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+            ],
+            { duration: revealMs, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+          );
+        }
+      }
       return;
     }
 
     const cameFromPlayer = prevPath !== null && isPlayerRoute(prevPath);
     if (!cameFromPlayer) {
-      const expandMs = getAnimDuration(280);
+      const expandMs = getAnimDuration(240);
       if (expandMs === 0) {
         setPlayerExpanded(true);
         return;
@@ -218,16 +240,21 @@ function RootLayout() {
     scrollPositions.set(route, el.scrollTop);
   };
 
-  const sheetAnimMs = playerClosing ? getAnimDuration(260) : getAnimDuration(280);
+  const sheetAnimMs = playerClosing ? getAnimDuration(130) : getAnimDuration(220);
   const sheetVisible = playerExpanded && !playerClosing;
+  const collapseDropPx = Math.min(72, Math.max(28, collapseOffsetY + 28));
   const playerSheetStyle = {
-    transform: sheetVisible ? 'translate3d(0, 0, 0)' : 'translate3d(0, 100%, 0)',
-    opacity: sheetVisible ? 1 : 0.88,
+    transform: sheetVisible
+      ? 'translate3d(0, 0, 0) scale(1)'
+      : playerClosing
+        ? `translate3d(0, ${collapseDropPx}px, 0) scale(0.985)`
+        : 'translate3d(0, 32px, 0) scale(0.985)',
+    opacity: sheetVisible ? 1 : playerClosing ? 0.72 : 0.65,
     transition:
       sheetAnimMs > 0
         ? `transform ${sheetAnimMs}ms ${
             playerClosing ? 'cubic-bezier(0.32, 0.72, 0, 1)' : 'cubic-bezier(0.22, 1, 0.36, 1)'
-          }, opacity ${Math.round(sheetAnimMs * 0.85)}ms ease-out`
+          }, opacity ${sheetAnimMs}ms ease-out`
         : 'none',
     willChange: sheetVisible ? undefined : 'transform, opacity',
   };
@@ -266,7 +293,13 @@ function RootLayout() {
             <div
               ref={contentRef}
               key={pathname}
-              className={hideChrome ? 'yap-player-transition h-full' : 'yap-page-transition min-h-full'}
+              className={
+                hideChrome
+                  ? 'yap-player-transition h-full'
+                  : returningFromPlayer
+                    ? 'min-h-full'
+                    : 'yap-page-transition min-h-full'
+              }
             >
               <Outlet />
             </div>

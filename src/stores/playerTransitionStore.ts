@@ -51,7 +51,7 @@ export function collapsePlayer(
     window.clearTimeout(collapseTimer);
     collapseTimer = null;
   }
-  const duration = getAnimDuration(260);
+  const duration = getAnimDuration(130);
   if (duration === 0) {
     usePlayerTransitionStore.setState({ closing: false, startOffsetY: 0 });
     void navigate({ to: getLastLibraryPath(), replace: true });
@@ -60,7 +60,8 @@ export function collapsePlayer(
   usePlayerTransitionStore.setState({ closing: true, startOffsetY: Math.max(0, startOffsetY) });
   collapseTimer = window.setTimeout(() => {
     collapseTimer = null;
-    void navigate({ to: getLastLibraryPath(), replace: true });
-    usePlayerTransitionStore.setState({ closing: false, startOffsetY: 0 });
+    void Promise.resolve(navigate({ to: getLastLibraryPath(), replace: true })).catch(() => {
+      usePlayerTransitionStore.setState({ closing: false, startOffsetY: 0 });
+    });
   }, duration);
 }
