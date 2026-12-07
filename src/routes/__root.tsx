@@ -4,6 +4,7 @@ import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
 import { AppToaster } from '@/components/AppToaster';
 import { MiniPlayer } from '@/components/MiniPlayer';
 import { PlaylistMenuSheet } from '@/components/PlaylistMenuSheet';
+import { PreviewBar } from '@/components/PreviewBar';
 import { TabBar } from '@/components/TabBar';
 import { TrackContextSheet } from '@/components/TrackContextSheet';
 import { TrackEditModal } from '@/components/TrackEditModal';
@@ -31,6 +32,7 @@ function RootLayout() {
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
   const hasMiniPlayer = usePlayerStore((s) => Boolean(s.currentTrackPath || s.currentTrack));
+  const hasPreview = usePlayerStore((s) => Boolean(s.preview));
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -128,9 +130,13 @@ function RootLayout() {
         className={
           hideChrome
             ? 'mobile-shell mobile-shell--player'
-            : hasMiniPlayer
-              ? 'mobile-shell mobile-shell--with-mini'
-              : 'mobile-shell'
+            : hasMiniPlayer && hasPreview
+              ? 'mobile-shell mobile-shell--with-mini-preview'
+              : hasMiniPlayer
+                ? 'mobile-shell mobile-shell--with-mini'
+                : hasPreview
+                  ? 'mobile-shell mobile-shell--with-preview'
+                  : 'mobile-shell'
         }
       >
         <div ref={scrollRef} onScroll={handleScroll} className="mobile-scroll">
@@ -144,6 +150,7 @@ function RootLayout() {
         </div>
         {!hideChrome && (
           <div className="mobile-bottom-bar">
+            <PreviewBar />
             <MiniPlayer />
             <TabBar />
           </div>

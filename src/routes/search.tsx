@@ -13,7 +13,7 @@ import { SearchBar } from '@/components/SearchBar';
 import { TrackArtwork } from '@/components/TrackArtwork';
 import { TrackRow } from '@/components/TrackRow';
 import { useCollections, useExternalTracks, useTrackPages } from '@/hooks/useLibrary';
-import { usePlayerStore } from '@/stores/playerStore';
+import { seekPreview, usePlayerStore } from '@/stores/playerStore';
 import { addSearchHistory, useSearchHistory } from '@/stores/searchHistory';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { formatTrackCount } from '@/utils/collections';
@@ -23,6 +23,7 @@ import {
   downloadAndPlayMusic,
   useMusicDownload,
 } from '@/utils/musicDownload';
+import { toggleExternalPreview, useMusicPreview } from '@/utils/musicPreview';
 import { type MusicSearchResult, runYtDlpSearch } from '@/utils/ytDlp';
 
 export const Route = createFileRoute('/search')({
@@ -51,8 +52,10 @@ function SearchPage() {
   const downloadBackend = useSettingsStore((s) => s.downloadBackend ?? 'youtube');
   const soundcloudRipsFormat = useSettingsStore((s) => s.soundcloudRipsFormat ?? 'mp3');
   const currentTrackPath = usePlayerStore((s) => s.currentTrackPath);
+  const preview = usePlayerStore((s) => s.preview);
   const playTrack = usePlayerStore((s) => s.playTrack);
   const activeDownload = useMusicDownload((s) => s.active);
+  const previewVideoId = useMusicPreview((s) => s.videoId);
 
   const [externalResults, setExternalResults] = useState<MusicSearchResult[]>([]);
   const [externalLoading, setExternalLoading] = useState(false);
@@ -419,6 +422,8 @@ function SearchPage() {
                           result={item}
                           existing={existing}
                           downloading={downloading}
+                          preview={preview}
+                          isPreviewTarget={previewVideoId === item.id}
                           busy={activeDownload !== null}
                           onSelect={() => {
                             commitQuery(query);
@@ -429,6 +434,13 @@ function SearchPage() {
                             }
                           }}
                           onCancel={() => void cancelMusicDownload()}
+                          onPreview={() => {
+                            commitQuery(query);
+                            void toggleExternalPreview(item);
+                          }}
+                          onPreviewSeek={(pos) => {
+                            if (preview) seekPreview(preview.id, pos);
+                          }}
                         />
                       );
                     })}

@@ -169,6 +169,14 @@
   --yap-toast-bottom: calc(168px + max(10px, env(safe-area-inset-bottom)));
 }
 
+.mobile-shell--with-preview {
+  --yap-toast-bottom: calc(158px + max(10px, env(safe-area-inset-bottom)));
+}
+
+.mobile-shell--with-mini-preview {
+  --yap-toast-bottom: calc(244px + max(10px, env(safe-area-inset-bottom)));
+}
+
 .mobile-shell--player {
   --yap-toast-bottom: calc(82px + max(10px, env(safe-area-inset-bottom)));
 }
