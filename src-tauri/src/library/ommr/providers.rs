@@ -93,7 +93,7 @@ impl Sources {
             ))?);
         }
         if source == MetadataSource::Itunes || source == MetadataSource::MusicBrainz {
-            return Ok(serde_json::to_string(&("metadata", source, 2, input))?);
+            return Ok(serde_json::to_string(&("metadata", source, 3, input))?);
         }
         let ommr = self.ommr.as_ref().ok().and_then(Option::as_ref);
         let scope = if source == MetadataSource::Ommr {
@@ -157,13 +157,34 @@ impl Sources {
                             .await?,
                     )
                     .await?;
-                let candidate = response
+                let mut candidate = response
                     .results
                     .into_iter()
                     .map(|song| (song.collection_id, Track::from(song)))
                     .filter(|(_, track)| matches_identity(track, input))
                     .rev()
                     .max_by_key(|(_, track)| matching_album(track, input));
+                if candidate.is_none()
+                    && !query_title.trim().is_empty()
+                    && input.duration.is_some()
+                {
+                    wait(next, &available, Duration::from_millis(3100)).await?;
+                    let response: ItunesResults = self
+                        .read(
+                            self.client
+                                .get("https://itunes.apple.com/search")
+                                .query(&[("term", query_title), ("entity", "song"), ("limit", "20")])
+                                .send()
+                                .await?,
+                        )
+                        .await?;
+                    candidate = response
+                        .results
+                        .into_iter()
+                        .map(|song| (song.collection_id, Track::from(song)))
+                        .filter(|(_, track)| matches_title_and_tight_duration(track, input))
+                        .min_by_key(|(_, track)| duration_diff_ms(track, input.duration));
+                }
                 let Some((collection_id, mut track)) = candidate else {
                     return Ok(None);
                 };
@@ -319,7 +340,32 @@ fn matches_identity(track: &Track, input: &Lookup) -> bool {
         && artist_matches
         && (input.duration.is_none()
             || track.duration_ms.is_none()
-            || track.matches_duration(input.duration))
+            || track.matches_duration_within(input.duration, 15.0))
+}
+
+fn matches_title_and_tight_duration(track: &Track, input: &Lookup) -> bool {
+    let normalization = |text: &str| {
+        text.chars()
+            .filter(|character| character.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    let track_title = normalization(&track.title);
+    let input_title = normalization(&input.title);
+    let base_track_title = normalization(strip_feat(&track.title));
+    let base_input_title = normalization(strip_feat(&input.title));
+    let title_matches = (!input_title.is_empty() && track_title == input_title)
+        || (!base_input_title.is_empty() && base_track_title == base_input_title);
+    title_matches && track.matches_duration_within(input.duration, 4.0)
+}
+
+fn duration_diff_ms(track: &Track, duration: Option<f64>) -> u64 {
+    match (duration, track.duration_ms) {
+        (Some(local), Some(remote)) if local > 0.0 => {
+            ((local * 1000.0) - remote as f64).abs().round() as u64
+        }
+        _ => u64::MAX,
+    }
 }
 
 fn matching_album(track: &Track, input: &Lookup) -> bool {
@@ -578,5 +624,17 @@ mod tests {
         };
         assert!(matches_identity(&matched, &input));
         assert!(!matches_identity(&remix, &input));
+
+        let slightly_longer = Track {
+            title: "Despacito (feat. Daddy Yankee)".into(),
+            artists: Some(vec![Artist {
+                name: "Luis Fonsi & Daddy Yankee".into(),
+            }]),
+            duration_ms: Some(238_000),
+            ..Track::default()
+        };
+        assert!(matches_identity(&slightly_longer, &input));
+        assert!(matches_title_and_tight_duration(&matched, &input));
+        assert!(!matches_title_and_tight_duration(&slightly_longer, &input));
     }
 }

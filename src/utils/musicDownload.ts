@@ -4,6 +4,7 @@ import { invalidateCatalog } from '@/hooks/useLibrary';
 import { usePlayerStore } from '@/stores/playerStore';
 import { metadataResolverConfig, useSettingsStore } from '@/stores/settingsStore';
 import type { Track } from '@/types/Track';
+import { logError } from '@/utils/appLogs';
 import { toast } from '@/utils/toast';
 import {
   cancelYtDlpDownload,
@@ -52,13 +53,15 @@ const enrichDownloadedTrack = async (track: Track) => {
   const { metadataSource } = useSettingsStore.getState();
   if (metadataSource === 'off') return;
   try {
-    await invoke('library_enrich_download', {
+    const updated = await invoke<boolean>('library_enrich_download', {
       trackId: track.id,
       resolver: metadataResolverConfig(),
     });
-    invalidateCatalog();
-  } catch {
-    // Metadata enrichment for a newly downloaded track is best-effort.
+    if (updated) {
+      invalidateCatalog();
+    }
+  } catch (error) {
+    logError('Automatic metadata lookup for downloaded track failed', error);
   }
 };
 

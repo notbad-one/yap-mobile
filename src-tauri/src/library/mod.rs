@@ -798,6 +798,57 @@ fn index_track(
     Ok(id)
 }
 
+fn write_tags_and_stat(
+    path: &Path,
+    tags: &Tags,
+    cover: Option<&[u8]>,
+    replace_cover: bool,
+) -> Option<(String, i64)> {
+    let single_genre: Vec<String>;
+    let genres = if !tags.genres.is_empty() {
+        tags.genres.as_slice()
+    } else if let Some(genre) = tags.genre.as_deref().filter(|g| !g.trim().is_empty()) {
+        single_genre = vec![genre.to_owned()];
+        single_genre.as_slice()
+    } else {
+        &[]
+    };
+    let release_type = if tags.is_single == Some(true) {
+        Some("single")
+    } else if tags.is_ep {
+        Some("ep")
+    } else if tags.is_single == Some(false) {
+        Some("album")
+    } else {
+        None
+    };
+    let payload = crate::external_tools::downloads::AudioTagWrite {
+        title: &tags.name,
+        artists: &tags.artists,
+        album: tags.album.as_deref(),
+        album_artist: tags.album_artist.as_deref(),
+        release_date: tags.release_date.as_deref(),
+        year: tags.year,
+        track_number: tags.track_number,
+        disc_number: tags.disc_number,
+        genres,
+        isrc: tags.isrc.as_deref(),
+        release_type,
+    };
+    if !crate::external_tools::downloads::write_audio_tags(path, &payload, cover, replace_cover) {
+        return None;
+    }
+    let meta = fs::metadata(path).ok()?;
+    let stamp = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|time| time.as_nanos().to_string())
+        .unwrap_or_default();
+    let size = i64::try_from(meta.len()).ok()?;
+    Some((stamp, size))
+}
+
 fn mark_catalog_addition(tx: &Transaction<'_>, id: i64) -> rusqlite::Result<()> {
     tx.prepare_cached(
         "UPDATE track
@@ -1120,7 +1171,7 @@ pub(crate) async fn library_enrich_download(
     app: AppHandle,
     track_id: i64,
     resolver: crate::external_tools::ommr::Configuration,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     if track_id <= 0 {
         return Err("Недопустимый идентификатор трека".into());
     }

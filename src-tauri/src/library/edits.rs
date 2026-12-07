@@ -255,7 +255,19 @@ async fn save(
         }
         write_edit(&tx, id, &tags, fields, offsets)?;
         apply(&tx, &path, &mut tags)?;
-        tx.execute("UPDATE track SET metadata=?2 WHERE id=?1", params![id, serde_json::to_string(&tags)?])?;
+        let updated_stamp = if fields_changed {
+            super::write_tags_and_stat(std::path::Path::new(&path), &tags, None, false)
+        } else {
+            None
+        };
+        if let Some((stamp, size)) = updated_stamp {
+            tx.execute(
+                "UPDATE track SET metadata=?2, stamp=?3, size=?4 WHERE id=?1",
+                params![id, serde_json::to_string(&tags)?, stamp, size],
+            )?;
+        } else {
+            tx.execute("UPDATE track SET metadata=?2 WHERE id=?1", params![id, serde_json::to_string(&tags)?])?;
+        }
         if fields_changed {
             queries::index(&tx, id, &path, &tags)?;
             versions::rebuild(&tx)?;
@@ -381,5 +393,38 @@ mod tests {
             assert_eq!(tags.clip_lyrics_offset_ms, Some(expected_clip));
             assert_eq!(tags.name, "Edited");
         }
+    }
+
+    #[test]
+    fn write_tags_and_stat_persists_manual_tag_edits_into_audio_file() {
+        use lofty::{config::ParseOptions, file::TaggedFileExt, probe::Probe, tag::Accessor};
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("edited.opus");
+        std::fs::write(&file, include_bytes!("fixtures/one-sample.opus")).unwrap();
+        let tags = Tags {
+            name: "Новое название".into(),
+            artists: vec!["Новый артист".into()],
+            album: Some("Новый альбом".into()),
+            year: Some(2025),
+            release_date: Some("2025-05-01".into()),
+            track_number: Some(4),
+            disc_number: Some(1),
+            genres: vec!["Synthwave".into()],
+            ..Tags::default()
+        };
+        let stat = super::super::write_tags_and_stat(&file, &tags, None, false);
+        assert!(stat.is_some());
+
+        let parsed = Probe::open(&file)
+            .unwrap()
+            .options(ParseOptions::new().read_properties(false))
+            .read()
+            .unwrap();
+        let tag = parsed.primary_tag().unwrap();
+        assert_eq!(tag.title().as_deref(), Some("Новое название"));
+        assert_eq!(tag.artist().as_deref(), Some("Новый артист"));
+        assert_eq!(tag.album().as_deref(), Some("Новый альбом"));
+        assert_eq!(tag.track(), Some(4));
     }
 }

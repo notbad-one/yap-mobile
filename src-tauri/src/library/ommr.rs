@@ -86,7 +86,7 @@ impl Worker {
                 let _ = app.emit("library:metadata", ());
                 let catalog =
                     super::catalog::warm_scan(&app, config, resolver.token, current).await;
-                result.and(catalog)
+                result.map(|_| ()).and(catalog)
             }
             .await;
             if worker.revision.load(Ordering::Relaxed) == revision {
@@ -107,16 +107,19 @@ impl Worker {
         writer: &Mutex<()>,
         config: Configuration,
         id: i64,
-    ) -> LibraryResult<()> {
+    ) -> LibraryResult<bool> {
         let resolver = Sources::configured(app, config).await?;
         if resolver.order.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
         let revision = self.revision.load(Ordering::Relaxed);
-        self.enrich(app, database, writer, revision, &resolver, Some(id))
+        let updated = self
+            .enrich(app, database, writer, revision, &resolver, Some(id))
             .await?;
-        let _ = app.emit("library:metadata", ());
-        Ok(())
+        if updated {
+            let _ = app.emit("library:metadata", ());
+        }
+        Ok(updated)
     }
 
     async fn enrich(
@@ -127,13 +130,14 @@ impl Worker {
         revision: u64,
         resolver: &Sources,
         download: Option<i64>,
-    ) -> LibraryResult<()> {
+    ) -> LibraryResult<bool> {
         let current = || self.revision.load(Ordering::Relaxed) == revision;
         let mut cursor = 0;
         let mut consecutive_errors = 0;
         let mut last_update = Instant::now();
         let mut changed = Vec::new();
         let mut statuses = Vec::new();
+        let mut updated_any = false;
         while current() {
             let rows = read_page(database, cursor, download)?;
             if rows.is_empty() {
@@ -142,7 +146,7 @@ impl Worker {
             for (id, path, original, source_video_id, downloaded_cover) in rows {
                 cursor = id;
                 if !current() {
-                    return Ok(());
+                    return Ok(updated_any);
                 }
                 let mut tags: Tags = serde_json::from_str(&original)?;
                 let mut artwork = tags.cover_url.clone();
@@ -183,7 +187,7 @@ impl Worker {
                         let mut last_error = None;
                         for &source in &resolver.order {
                             if !current() {
-                                return Ok(());
+                                return Ok(updated_any);
                             }
                             if !resolver.enabled(app, source) || !resolver.supports(source, &input)
                             {
@@ -198,7 +202,7 @@ impl Worker {
                                 _ => self.next_request.lock().await,
                             };
                             if !current() {
-                                return Ok(());
+                                return Ok(updated_any);
                             }
                             let cache = cached(&connect(database)?, &key, now)?;
                             let used_cache = cache.is_some();
@@ -208,7 +212,7 @@ impl Worker {
                                 if download.is_none() {
                                     let _writer = writer.lock().await;
                                     if !current() {
-                                        return Ok(());
+                                        return Ok(updated_any);
                                     }
                                     let pending = attempts
                                         .iter()
@@ -227,7 +231,7 @@ impl Worker {
                                     .resolve(app, source, &input, &mut next, &current)
                                     .await;
                                 if !current() {
-                                    return Ok(());
+                                    return Ok(updated_any);
                                 }
                                 if !resolver.enabled(app, source) {
                                     attempts.push(Attempt::new(
@@ -241,7 +245,7 @@ impl Worker {
                                 if let Ok(track) = &result {
                                     let _writer = writer.lock().await;
                                     if !current() {
-                                        return Ok(());
+                                        return Ok(updated_any);
                                     }
                                     connect(database)?.execute(
                                         "INSERT OR REPLACE INTO resolver_cache VALUES (?1, ?2, ?3)",
@@ -324,6 +328,7 @@ impl Worker {
                     || last_update.elapsed() >= Duration::from_secs(5)
                     || consecutive_errors >= 3
                 {
+                    updated_any |= !changed.is_empty();
                     publish(
                         app,
                         database,
@@ -344,6 +349,7 @@ impl Worker {
                 break;
             }
         }
+        updated_any |= !changed.is_empty();
         publish(
             app,
             database,
@@ -354,7 +360,7 @@ impl Worker {
             download.is_some(),
         )
         .await?;
-        Ok(())
+        Ok(updated_any)
     }
 }
 
@@ -459,55 +465,13 @@ async fn publish(
                 .flatten()
                 .flatten()
             });
-            let single_genre: Vec<String>;
-            let genres = if !tags.genres.is_empty() {
-                tags.genres.as_slice()
-            } else if let Some(genre) = tags.genre.as_deref().filter(|g| !g.trim().is_empty()) {
-                single_genre = vec![genre.to_owned()];
-                single_genre.as_slice()
-            } else {
-                &[]
-            };
-            let release_type = if tags.is_single == Some(true) {
-                Some("single")
-            } else if tags.is_ep {
-                Some("ep")
-            } else if tags.is_single == Some(false) {
-                Some("album")
-            } else {
-                None
-            };
-            let write_payload = crate::external_tools::downloads::AudioTagWrite {
-                title: &tags.name,
-                artists: &tags.artists,
-                album: tags.album.as_deref(),
-                album_artist: tags.album_artist.as_deref(),
-                release_date: tags.release_date.as_deref(),
-                year: tags.year,
-                track_number: tags.track_number,
-                disc_number: tags.disc_number,
-                genres,
-                isrc: tags.isrc.as_deref(),
-                release_type,
-            };
-            let track_path = Path::new(path);
-            if crate::external_tools::downloads::write_audio_tags(
-                track_path,
-                &write_payload,
+            if let Some(stat) = super::write_tags_and_stat(
+                Path::new(path),
+                tags,
                 cover_bytes.as_deref(),
                 resolved_cover.is_some(),
             ) {
-                if let Ok(meta) = std::fs::metadata(track_path) {
-                    let stamp = meta
-                        .modified()
-                        .ok()
-                        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                        .map(|time| time.as_nanos().to_string())
-                        .unwrap_or_default();
-                    if let Ok(size) = i64::try_from(meta.len()) {
-                        file_stamps.insert(*id, (stamp, size));
-                    }
-                }
+                file_stamps.insert(*id, stat);
             }
         }
     }
@@ -882,13 +846,18 @@ enum DateOrigin {
 
 impl Track {
     fn matches_duration(&self, duration: Option<f64>) -> bool {
+        self.matches_duration_within(duration, 3.0)
+    }
+
+    fn matches_duration_within(&self, duration: Option<f64>, tolerance_secs: f64) -> bool {
         duration
             .zip(self.duration_ms)
             .is_some_and(|(local, remote)| {
-                local > 0.0 && (local - remote as f64 / 1000.0).abs() <= 3.0
+                local > 0.0 && (local - remote as f64 / 1000.0).abs() <= tolerance_secs
             })
     }
 
+    #[cfg(test)]
     fn fill(self, tags: &mut Tags, date_origin: &mut DateOrigin) {
         self.apply(tags, date_origin, false);
     }

@@ -132,7 +132,9 @@ impl Library {
             "SELECT t.id, t.path, {}, {} FROM external_download y
              LEFT JOIN track_variant r ON r.variant_id=y.track_id
              JOIN track t ON t.id=COALESCE(r.audio_id, y.track_id)
-             WHERE y.video_id=?1 AND EXISTS (SELECT 1 FROM source WHERE track_id=t.id)
+             WHERE y.video_id=?1
+               AND EXISTS (SELECT 1 FROM source WHERE track_id=t.id)
+               AND NOT EXISTS (SELECT 1 FROM track_trash WHERE track_id=t.id)
              ORDER BY t.id",
             super::versions::METADATA,
             super::versions::PLAY_COUNT
