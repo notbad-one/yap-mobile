@@ -1,16 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { useRef, useState } from 'preact/hooks';
-import {
-  IconChevronDown,
-  IconMore,
-  IconPause,
-  IconPlay,
-  IconRepeat,
-  IconShuffle,
-  IconSkipBack,
-  IconSkipForward,
-  IconTrack,
-} from '@/components/Icons';
+import { useRef } from 'preact/hooks';
+import { IconChevronDown, IconMore, IconTrack } from '@/components/Icons';
+import { PlayerSeekBar, PlayerTransportControls } from '@/components/PlayerControls';
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
 import { useSwipeDown } from '@/hooks/useSwipeDown';
 import { useTrackCover } from '@/hooks/useTrackCover';
@@ -18,79 +9,10 @@ import { usePlayerStore } from '@/stores/playerStore';
 import { useTrackActionsStore } from '@/stores/trackActionsStore';
 import { collapsePlayer } from '@/stores/playerTransitionStore';
 import { useSettingsStore } from '@/stores/settingsStore';
-import { formatPlaybackTime } from '@/utils/formatPlaybackTime';
 
 export const Route = createFileRoute('/player')({
   component: PlayerPage,
 });
-
-function PlayerSeekBar({
-  trackPath,
-  fallbackDuration,
-}: {
-  trackPath: string | null;
-  fallbackDuration: number;
-}) {
-  const currentTime = usePlayerStore((s) => s.currentTime);
-  const duration = usePlayerStore((s) => s.duration);
-  const commitSeek = usePlayerStore((s) => s.commitSeek);
-  const [draggingTime, setDraggingTime] = useState<number | null>(null);
-  const draggingTimeRef = useRef<number | null>(null);
-
-  const totalDuration = duration || fallbackDuration;
-  const displayTime = draggingTime ?? currentTime;
-  const progress =
-    totalDuration > 0 ? Math.min(100, Math.max(0, (displayTime / totalDuration) * 100)) : 0;
-
-  const commitDragSeek = () => {
-    const target = draggingTimeRef.current;
-    draggingTimeRef.current = null;
-    if (target !== null && trackPath) {
-      commitSeek(trackPath, target);
-    }
-    setDraggingTime(null);
-  };
-
-  return (
-    <div className="flex flex-col gap-[6px]">
-      <div className="relative flex h-[28px] items-center">
-        <div className="h-[6px] w-full overflow-hidden rounded-full bg-yap-elevated">
-          <div
-            className="h-full w-full origin-left rounded-full bg-yap-accent"
-            style={{ transform: `scaleX(${progress / 100})` }}
-          />
-        </div>
-        <input
-          type="range"
-          min={0}
-          max={totalDuration || 1}
-          step={0.1}
-          value={displayTime}
-          aria-label="Позиция воспроизведения"
-          onInput={(e) => {
-            const pos = Number((e.target as HTMLInputElement).value);
-            draggingTimeRef.current = pos;
-            setDraggingTime(pos);
-          }}
-          onPointerUp={commitDragSeek}
-          onTouchEnd={commitDragSeek}
-          onPointerCancel={commitDragSeek}
-          onKeyUp={commitDragSeek}
-          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-        />
-        <div
-          data-seek-thumb
-          className="pointer-events-none absolute top-1/2 h-[18px] w-[18px] -translate-y-1/2 rounded-full bg-yap-text"
-          style={{ left: `calc((100% - 18px) * ${progress / 100})` }}
-        />
-      </div>
-      <div className="flex items-center justify-between text-[12px] text-yap-muted tabular-nums">
-        <span>{formatPlaybackTime(displayTime)}</span>
-        <span>{formatPlaybackTime(totalDuration)}</span>
-      </div>
-    </div>
-  );
-}
 
 function PlayerPage() {
   const navigate = useNavigate();
@@ -102,14 +24,8 @@ function PlayerPage() {
   const nextTrackPath = usePlayerStore((s) => s.nextTrackPath);
   const prevTrack = usePlayerStore((s) => s.prevTrack);
   const prevTrackPath = usePlayerStore((s) => s.prevTrackPath);
-  const playing = usePlayerStore((s) => s.playing);
-  const shuffle = usePlayerStore((s) => s.shuffle);
-  const repeat = usePlayerStore((s) => s.repeat);
-  const setPlaying = usePlayerStore((s) => s.setPlaying);
   const playNext = usePlayerStore((s) => s.playNext);
   const playPrevious = usePlayerStore((s) => s.playPrevious);
-  const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
-  const cycleRepeat = usePlayerStore((s) => s.cycleRepeat);
 
   const openMenu = useTrackActionsStore((s) => s.openMenu);
   const carouselRef = useRef<HTMLDivElement>(null);
@@ -320,24 +236,9 @@ function PlayerPage() {
         </div>
 
         <div className="flex flex-col gap-[14px]">
-        <PlayerSeekBar trackPath={currentTrackPath} fallbackDuration={currentTrack?.duration || 0} />
-
-        <div className="flex items-center justify-between px-[6px] pt-[2px]">
-          <button
-            type="button"
-            aria-label="Перемешать"
-            onClick={toggleShuffle}
-            className={`flex h-[46px] w-[46px] items-center justify-center rounded-full active:scale-90 ${
-              shuffle ? 'text-yap-accent-light' : 'text-yap-muted hover:text-yap-text'
-            }`}
-          >
-            <IconShuffle size={23} />
-          </button>
-
-          <button
-            type="button"
-            aria-label="Предыдущий трек"
-            onClick={() => {
+          <PlayerSeekBar trackPath={currentTrackPath} fallbackDuration={currentTrack?.duration || 0} />
+          <PlayerTransportControls
+            onPrevious={() => {
               const { currentTime, prevTrackPath: prevPath } = usePlayerStore.getState();
               const restart = useSettingsStore.getState().restartOnPrevious;
               if ((restart && currentTime > 5) || (!prevPath && !currentTrackPath)) {
@@ -346,43 +247,8 @@ function PlayerPage() {
                 triggerSwipe('right');
               }
             }}
-            className="flex h-[54px] w-[54px] items-center justify-center rounded-full text-yap-text hover:bg-yap-hover active:scale-90"
-          >
-            <IconSkipBack size={30} />
-          </button>
-
-          <button
-            type="button"
-            aria-label={playing ? 'Пауза' : 'Воспроизвести'}
-            onClick={() => setPlaying(!playing)}
-            className="flex h-[72px] w-[72px] items-center justify-center rounded-full bg-yap-text text-yap-bg active:scale-90"
-          >
-            {playing ? <IconPause size={30} /> : <IconPlay size={30} className="ml-[3px]" />}
-          </button>
-
-          <button
-            type="button"
-            aria-label="Следующий трек"
-            onClick={() => triggerSwipe('left')}
-            className="flex h-[54px] w-[54px] items-center justify-center rounded-full text-yap-text hover:bg-yap-hover active:scale-90"
-          >
-            <IconSkipForward size={30} />
-          </button>
-
-          <button
-            type="button"
-            aria-label={`Повтор: ${repeat}`}
-            onClick={cycleRepeat}
-            className={`relative flex h-[46px] w-[46px] items-center justify-center rounded-full active:scale-90 ${
-              repeat !== 'off' ? 'text-yap-accent-light' : 'text-yap-muted hover:text-yap-text'
-            }`}
-          >
-            <IconRepeat size={23} />
-            {repeat === 'one' && (
-              <span className="absolute right-[6px] top-[6px] text-[10px] font-bold">1</span>
-            )}
-          </button>
-        </div>
+            onNext={() => triggerSwipe('left')}
+          />
         </div>
       </div>
     </main>

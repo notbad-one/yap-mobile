@@ -5,15 +5,10 @@ import {
   IconChevronDown,
   IconClock,
   IconEdit,
-  IconPause,
-  IconPlay,
   IconRefresh,
-  IconRepeat,
-  IconShuffle,
-  IconSkipBack,
-  IconSkipForward,
   IconX,
 } from '@/components/Icons';
+import { PlayerSeekBar, PlayerTransportControls } from '@/components/PlayerControls';
 import { TrackArtwork } from '@/components/TrackArtwork';
 import { invalidateCatalog } from '@/hooks/useLibrary';
 import { useSwipeDown } from '@/hooks/useSwipeDown';
@@ -41,14 +36,6 @@ function LyricsPage() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const currentTrackPath = usePlayerStore((s) => s.currentTrackPath);
   const currentTime = usePlayerStore((s) => s.currentTime);
-  const playing = usePlayerStore((s) => s.playing);
-  const shuffle = usePlayerStore((s) => s.shuffle);
-  const repeat = usePlayerStore((s) => s.repeat);
-  const setPlaying = usePlayerStore((s) => s.setPlaying);
-  const playNext = usePlayerStore((s) => s.playNext);
-  const playPrevious = usePlayerStore((s) => s.playPrevious);
-  const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
-  const cycleRepeat = usePlayerStore((s) => s.cycleRepeat);
   const commitSeek = usePlayerStore((s) => s.commitSeek);
   const settings = useSettingsStore();
 
@@ -754,53 +741,9 @@ function LyricsPage() {
         )}
       </div>
 
-      <div className="flex flex-none flex-col gap-[12px]">
-        <div className="flex items-center justify-between px-[8px]">
-          <button
-            type="button"
-            aria-label="Перемешать"
-            onClick={toggleShuffle}
-            className={`flex h-[42px] w-[42px] items-center justify-center rounded-full ${
-              shuffle ? 'text-yap-accent-light' : 'text-yap-muted'
-            }`}
-          >
-            <IconShuffle size={20} />
-          </button>
-          <button
-            type="button"
-            aria-label="Предыдущий трек"
-            onClick={playPrevious}
-            className="flex h-[48px] w-[48px] items-center justify-center rounded-full text-yap-text"
-          >
-            <IconSkipBack size={26} />
-          </button>
-          <button
-            type="button"
-            aria-label={playing ? 'Пауза' : 'Воспроизвести'}
-            onClick={() => setPlaying(!playing)}
-            className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-yap-text text-yap-bg"
-          >
-            {playing ? <IconPause size={24} /> : <IconPlay size={24} className="ml-[2px]" />}
-          </button>
-          <button
-            type="button"
-            aria-label="Следующий трек"
-            onClick={playNext}
-            className="flex h-[48px] w-[48px] items-center justify-center rounded-full text-yap-text"
-          >
-            <IconSkipForward size={26} />
-          </button>
-          <button
-            type="button"
-            aria-label="Повтор"
-            onClick={cycleRepeat}
-            className={`flex h-[42px] w-[42px] items-center justify-center rounded-full ${
-              repeat !== 'off' ? 'text-yap-accent-light' : 'text-yap-muted'
-            }`}
-          >
-            <IconRepeat size={20} />
-          </button>
-        </div>
+      <div className="flex flex-none flex-col gap-[14px]">
+        <PlayerSeekBar trackPath={currentTrackPath} fallbackDuration={currentTrack?.duration || 0} />
+        <PlayerTransportControls />
       </div>
 
       {editorOpen && (
