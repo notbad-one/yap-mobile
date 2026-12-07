@@ -69,6 +69,7 @@ pub(crate) enum MetadataSource {
     #[default]
     Auto,
     Ommr,
+    Deezer,
     Itunes,
     MusicBrainz,
     Genius,

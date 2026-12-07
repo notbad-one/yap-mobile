@@ -298,6 +298,16 @@ pub(crate) async fn download_yt_dlp(
             return Err(YtDlpError::CleanupFailed);
         }
     }
+    if let Ok(download) = &result {
+        if !download.already_present {
+            if let Ok(cache) = video_app.path().app_cache_dir() {
+                crate::cover::invalidate_path_cache(
+                    &cache.join("covers"),
+                    Path::new(download.track.path()),
+                );
+            }
+        }
+    }
     if with_video == Some(true) {
         if let Ok(download) = &result {
             if !download.already_present {
@@ -812,10 +822,28 @@ fn source_tags(stage: &Path, video_id: &str, fallback: &str) -> external::Downlo
         .title
         .as_deref()
         .is_some_and(super::music_metadata::has_clip_label);
-    let title = nonempty(info.track)
+    let explicit_track = nonempty(info.track);
+    let has_explicit_track = explicit_track.is_some();
+    let title = explicit_track
         .or_else(|| nonempty(info.title))
         .unwrap_or_else(|| fallback.to_owned());
-    let title = super::music_metadata::normalize(&title, &mut artists);
+    let mut title = super::music_metadata::normalize(&title, &mut artists);
+    if !has_explicit_track && artists.is_empty() {
+        if let Some((prefix, track_name)) = [" - ", " — ", " – "]
+            .into_iter()
+            .filter_map(|sep| title.split_once(sep))
+            .min_by_key(|(prefix, _)| prefix.len())
+            .filter(|(prefix, track_name)| {
+                let prefix = prefix.trim();
+                !prefix.is_empty()
+                    && !track_name.trim().is_empty()
+                    && !prefix.chars().all(|c| c.is_ascii_digit())
+            })
+        {
+            artists.extend(super::music_metadata::split_credits(prefix).map(str::to_owned));
+            title = track_name.trim().to_owned();
+        }
+    }
     if artists.is_empty() {
         if let Some(channel) = nonempty(info.uploader).or_else(|| nonempty(info.channel)) {
             artists.push(
@@ -1368,45 +1396,73 @@ mod tests {
                 external::Download {
                     video_id: "vidAAAAAAAA",
                     tags: &tags,
-                    cover: None,
+                    cover: Some(b"OLD_COVER"),
                 },
             )
             .unwrap();
         assert_eq!(library.external_paths("vidAAAAAAAA").unwrap().len(), 1);
+        let old_id = serde_json::to_value(&track).unwrap()["id"].as_i64().unwrap();
 
-        // Simulate Android scoped-storage trash where file stays on disk but source is removed.
+        // Simulate user-edited tags + fetched lyrics on the old track before trashing it.
         let db = rusqlite::Connection::open(&db_path).unwrap();
+        db.execute(
+            "INSERT INTO track_edits (track_id, fields, offset_ms) VALUES (?1, ?2, 0)",
+            rusqlite::params![old_id, r#"{"name":"Old Deleted Title","album":"Old Album"}"#],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO fetched_lyrics (track_id, text) VALUES (?1, 'old deleted lyrics')",
+            [old_id],
+        )
+        .unwrap();
         db.execute(
             "INSERT INTO track_trash (track_id, removed_at, directory, roots, stamp, size, metadata)
              SELECT id, unixepoch(), '', '[]', stamp, size, metadata FROM track WHERE id=?1",
-            [serde_json::to_value(&track).unwrap()["id"].as_i64().unwrap()],
+            [old_id],
         )
         .unwrap();
-        db.execute(
-            "DELETE FROM source WHERE track_id=?1",
-            [serde_json::to_value(&track).unwrap()["id"].as_i64().unwrap()],
-        )
-        .unwrap();
+        db.execute("DELETE FROM source WHERE track_id=?1", [old_id])
+            .unwrap();
         drop(db);
 
         assert!(library.external_paths("vidAAAAAAAA").unwrap().is_empty());
 
-        // Re-indexing at the same path clears the stale trash row cleanly.
-        library
+        // Re-indexing a new download at the same path clears stale edits, lyrics, cover, and trash.
+        let new_tags = external::DownloadTags {
+            title: "Fresh Song".into(),
+            is_clip: false,
+            artists: vec!["New Artist".into()],
+            album: None,
+            album_artist: None,
+            year: None,
+            track_number: None,
+            disc_number: None,
+        };
+        let rebound = library
             .index_download(
                 &track_path,
                 &roots,
                 external::Download {
                     video_id: "vidBBBBBBBB",
-                    tags: &tags,
+                    tags: &new_tags,
                     cover: None,
                 },
             )
             .unwrap();
+        let rebound_json = serde_json::to_value(&rebound).unwrap();
+        assert_eq!(rebound_json["name"], "Fresh Song");
+        assert_eq!(rebound_json["album"], serde_json::Value::Null);
+        assert!(library.external_cover(&track_path).is_none());
+        assert!(library.fetched_lyrics(&track_path).is_none());
+
         let db = rusqlite::Connection::open(&db_path).unwrap();
         let trash_count: i64 = db
             .query_row("SELECT COUNT(*) FROM track_trash", [], |r| r.get(0))
             .unwrap();
         assert_eq!(trash_count, 0);
+        let edits_count: i64 = db
+            .query_row("SELECT COUNT(*) FROM track_edits WHERE track_id=?1", [old_id], |r| r.get(0))
+            .unwrap();
+        assert_eq!(edits_count, 0);
     }
 }

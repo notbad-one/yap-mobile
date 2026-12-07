@@ -300,12 +300,14 @@ fn purge(db: &Connection, id: Option<i64>, expiry: Option<i64>) -> LibraryResult
         match result {
             Ok(true) => {
                 db.execute("DELETE FROM track_trash WHERE id=?1", [id])?;
-                if !active {
-                    db.execute(
-                        "DELETE FROM external_download WHERE track_id=?1
-                         AND NOT EXISTS (SELECT 1 FROM source WHERE track_id=?1)",
-                        [track_id],
-                    )?;
+                let still_referenced: bool = db.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM source WHERE track_id=?1)
+                            OR EXISTS (SELECT 1 FROM track_trash WHERE track_id=?1)",
+                    [track_id],
+                    |row| row.get(0),
+                )?;
+                if !active && !still_referenced {
+                    super::clear_stale_track_state(db, track_id)?;
                 }
             }
             Ok(false) => failed += 1,
@@ -481,6 +483,9 @@ pub(crate) async fn library_trash_track(
         Ok(path.to_string_lossy().into_owned())
     })
     .await?;
+    if let Ok(cache) = app.path().app_cache_dir() {
+        cover::invalidate_path_cache(&cache.join("covers"), Path::new(&removed));
+    }
     let _ = app
         .state::<AudioEngine>()
         .control(Action::RemovePath { path: removed })

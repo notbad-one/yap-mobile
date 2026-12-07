@@ -29,11 +29,11 @@ impl Sources {
             None
         };
         let mut order = Vec::new();
-        for source in [primary, Ommr, Genius, Itunes, MusicBrainz] {
+        for source in [primary, Ommr, Genius, Deezer, Itunes, MusicBrainz] {
             let available = match source {
                 Ommr => !matches!(&ommr, Ok(None)),
                 Genius => token.is_some(),
-                Itunes | MusicBrainz => true,
+                Deezer | Itunes | MusicBrainz => true,
                 Auto | Off => false,
             };
             if primary != Off && available && !order.contains(&source) {
@@ -74,7 +74,13 @@ impl Sources {
             && [&input.title, &input.artist, &input.album]
                 .iter()
                 .all(|field| field.len() <= 1024 && !field.contains(char::is_control));
-        valid && (!input.artist.is_empty() || source == MetadataSource::Ommr)
+        valid
+            && (!input.artist.is_empty()
+                || source == MetadataSource::Ommr
+                || (matches!(
+                    source,
+                    MetadataSource::Deezer | MetadataSource::Itunes | MetadataSource::MusicBrainz
+                ) && input.duration.is_some()))
     }
 
     pub(super) fn cache_key(
@@ -92,8 +98,11 @@ impl Sources {
                 input,
             ))?);
         }
-        if source == MetadataSource::Itunes || source == MetadataSource::MusicBrainz {
-            return Ok(serde_json::to_string(&("metadata", source, 3, input))?);
+        if matches!(
+            source,
+            MetadataSource::Deezer | MetadataSource::Itunes | MetadataSource::MusicBrainz
+        ) {
+            return Ok(serde_json::to_string(&("metadata", source, 4, input))?);
         }
         let ommr = self.ommr.as_ref().ok().and_then(Option::as_ref);
         let scope = if source == MetadataSource::Ommr {
@@ -144,26 +153,176 @@ impl Sources {
                     .map_err(|error| format!("Genius: {error:?}"))?;
                 Ok(song.map(genius_track))
             }
+            MetadataSource::Deezer => {
+                let query_title = strip_feat(&input.title);
+                let mut candidate = None;
+                if !input.artist.is_empty() {
+                    let term = format!("{} {}", input.artist, query_title);
+                    wait(next, &available, Duration::from_millis(250)).await?;
+                    let response: DeezerSearchResults = self
+                        .read(
+                            self.client
+                                .get("https://api.deezer.com/search")
+                                .query(&[("q", term.as_str()), ("limit", "20")])
+                                .send()
+                                .await?,
+                        )
+                        .await?;
+                    candidate = response
+                        .data
+                        .into_iter()
+                        .map(|song| {
+                            let id = song.id;
+                            let album_id = song.album.as_ref().map(|a| a.id);
+                            let track = Track::from(song);
+                            (id, album_id, track)
+                        })
+                        .filter(|(_, _, track)| matches_identity(track, input))
+                        .min_by_key(|(_, _, track)| {
+                            (!matching_album(track, input), duration_diff_ms(track, input.duration))
+                        });
+                    if candidate.is_none() {
+                        if let Some(alt_artist) = input
+                            .artists
+                            .iter()
+                            .find(|a| !a.eq_ignore_ascii_case(&input.artist))
+                        {
+                            let alt_term = format!("{} {}", alt_artist, query_title);
+                            wait(next, &available, Duration::from_millis(250)).await?;
+                            let response: DeezerSearchResults = self
+                                .read(
+                                    self.client
+                                        .get("https://api.deezer.com/search")
+                                        .query(&[("q", alt_term.as_str()), ("limit", "20")])
+                                        .send()
+                                        .await?,
+                                )
+                                .await?;
+                            candidate = response
+                                .data
+                                .into_iter()
+                                .map(|song| {
+                                    let id = song.id;
+                                    let album_id = song.album.as_ref().map(|a| a.id);
+                                    let track = Track::from(song);
+                                    (id, album_id, track)
+                                })
+                                .filter(|(_, _, track)| matches_identity(track, input))
+                                .min_by_key(|(_, _, track)| {
+                                    (!matching_album(track, input), duration_diff_ms(track, input.duration))
+                                });
+                        }
+                    }
+                }
+                if candidate.is_none()
+                    && !query_title.trim().is_empty()
+                    && input.duration.is_some()
+                {
+                    wait(next, &available, Duration::from_millis(250)).await?;
+                    let response: DeezerSearchResults = self
+                        .read(
+                            self.client
+                                .get("https://api.deezer.com/search")
+                                .query(&[("q", query_title), ("limit", "20")])
+                                .send()
+                                .await?,
+                        )
+                        .await?;
+                    candidate = response
+                        .data
+                        .into_iter()
+                        .map(|song| {
+                            let id = song.id;
+                            let album_id = song.album.as_ref().map(|a| a.id);
+                            let track = Track::from(song);
+                            (id, album_id, track)
+                        })
+                        .filter(|(_, _, track)| matches_title_and_tight_duration(track, input))
+                        .min_by_key(|(_, _, track)| {
+                            (!matches_identity(track, input), duration_diff_ms(track, input.duration))
+                        });
+                }
+                let Some((track_id, album_id, mut track)) = candidate else {
+                    return Ok(None);
+                };
+                wait(next, &available, Duration::from_millis(250)).await?;
+                if let Ok(resp) = self
+                    .client
+                    .get(format!("https://api.deezer.com/track/{track_id}"))
+                    .send()
+                    .await
+                {
+                    if let Ok(detail) = self.read::<DeezerTrackDetail>(resp).await {
+                        detail.apply_to(&mut track);
+                    }
+                }
+                if let Some(aid) = album_id {
+                    wait(next, &available, Duration::from_millis(250)).await?;
+                    if let Ok(resp) = self
+                        .client
+                        .get(format!("https://api.deezer.com/album/{aid}"))
+                        .send()
+                        .await
+                    {
+                        if let Ok(album) = self.read::<DeezerAlbumDetail>(resp).await {
+                            album.apply_to(&mut track);
+                        }
+                    }
+                }
+                track.catalogs = vec!["deezer".into()];
+                Ok(Some(track))
+            }
             MetadataSource::Itunes => {
                 wait(next, &available, Duration::from_millis(3100)).await?;
                 let query_title = strip_feat(&input.title);
-                let term = format!("{} {}", input.artist, query_title);
-                let response: ItunesResults = self
-                    .read(
-                        self.client
-                            .get("https://itunes.apple.com/search")
-                            .query(&[("term", term.as_str()), ("entity", "song"), ("limit", "20")])
-                            .send()
-                            .await?,
-                    )
-                    .await?;
-                let mut candidate = response
-                    .results
-                    .into_iter()
-                    .map(|song| (song.collection_id, Track::from(song)))
-                    .filter(|(_, track)| matches_identity(track, input))
-                    .rev()
-                    .max_by_key(|(_, track)| matching_album(track, input));
+                let mut candidate = None;
+                if !input.artist.is_empty() {
+                    let term = format!("{} {}", input.artist, query_title);
+                    let response: ItunesResults = self
+                        .read(
+                            self.client
+                                .get("https://itunes.apple.com/search")
+                                .query(&[("term", term.as_str()), ("entity", "song"), ("limit", "20")])
+                                .send()
+                                .await?,
+                        )
+                        .await?;
+                    candidate = response
+                        .results
+                        .into_iter()
+                        .map(|song| (song.collection_id, Track::from(song)))
+                        .filter(|(_, track)| matches_identity(track, input))
+                        .rev()
+                        .max_by_key(|(_, track)| matching_album(track, input));
+
+                    if candidate.is_none()
+                        && (query_title.chars().any(is_cyrillic)
+                            || input.artist.chars().any(is_cyrillic))
+                    {
+                        wait(next, &available, Duration::from_millis(3100)).await?;
+                        let response: ItunesResults = self
+                            .read(
+                                self.client
+                                    .get("https://itunes.apple.com/search")
+                                    .query(&[
+                                        ("term", term.as_str()),
+                                        ("country", "RU"),
+                                        ("entity", "song"),
+                                        ("limit", "20"),
+                                    ])
+                                    .send()
+                                    .await?,
+                            )
+                            .await?;
+                        candidate = response
+                            .results
+                            .into_iter()
+                            .map(|song| (song.collection_id, Track::from(song)))
+                            .filter(|(_, track)| matches_identity(track, input))
+                            .rev()
+                            .max_by_key(|(_, track)| matching_album(track, input));
+                    }
+                }
                 if candidate.is_none()
                     && !query_title.trim().is_empty()
                     && input.duration.is_some()
@@ -183,7 +342,9 @@ impl Sources {
                         .into_iter()
                         .map(|song| (song.collection_id, Track::from(song)))
                         .filter(|(_, track)| matches_title_and_tight_duration(track, input))
-                        .min_by_key(|(_, track)| duration_diff_ms(track, input.duration));
+                        .min_by_key(|(_, track)| {
+                            (!matches_identity(track, input), duration_diff_ms(track, input.duration))
+                        });
                 }
                 let Some((collection_id, mut track)) = candidate else {
                     return Ok(None);
@@ -222,29 +383,54 @@ impl Sources {
                 Ok(Some(track))
             }
             MetadataSource::MusicBrainz => {
-                wait(next, &available, REQUEST_INTERVAL).await?;
                 let quote = |value: &str| value.replace('\\', "\\\\").replace('"', "\\\"");
-                let query = format!(
-                    "recording:\"{}\" AND artist:\"{}\"",
-                    quote(&input.title),
-                    quote(&input.artist)
-                );
-                let response: BrainzResults = self
-                    .read(
-                        self.client
-                            .get("https://musicbrainz.org/ws/2/recording/")
-                            .query(&[("query", query.as_str()), ("fmt", "json"), ("limit", "12")])
-                            .send()
-                            .await?,
-                    )
-                    .await?;
-                Ok(response
-                    .recordings
-                    .into_iter()
-                    .map(|recording| recording.track(input))
-                    .filter(|track| matches_identity(track, input))
-                    .rev()
-                    .max_by_key(|track| matching_album(track, input)))
+                let mut found = None;
+                if !input.artist.is_empty() {
+                    wait(next, &available, REQUEST_INTERVAL).await?;
+                    let query = format!(
+                        "recording:\"{}\" AND artist:\"{}\"",
+                        quote(strip_feat(&input.title)),
+                        quote(&input.artist)
+                    );
+                    let response: BrainzResults = self
+                        .read(
+                            self.client
+                                .get("https://musicbrainz.org/ws/2/recording/")
+                                .query(&[("query", query.as_str()), ("fmt", "json"), ("limit", "12")])
+                                .send()
+                                .await?,
+                        )
+                        .await?;
+                    found = response
+                        .recordings
+                        .into_iter()
+                        .map(|recording| recording.track(input))
+                        .filter(|track| matches_identity(track, input))
+                        .rev()
+                        .max_by_key(|track| matching_album(track, input));
+                }
+                if found.is_none() && input.duration.is_some() {
+                    wait(next, &available, REQUEST_INTERVAL).await?;
+                    let query = format!("recording:\"{}\"", quote(strip_feat(&input.title)));
+                    let response: BrainzResults = self
+                        .read(
+                            self.client
+                                .get("https://musicbrainz.org/ws/2/recording/")
+                                .query(&[("query", query.as_str()), ("fmt", "json"), ("limit", "12")])
+                                .send()
+                                .await?,
+                        )
+                        .await?;
+                    found = response
+                        .recordings
+                        .into_iter()
+                        .map(|recording| recording.track(input))
+                        .filter(|track| matches_title_and_tight_duration(track, input))
+                        .min_by_key(|track| {
+                            (!matches_identity(track, input), duration_diff_ms(track, input.duration))
+                        });
+                }
+                Ok(found)
             }
             _ => Ok(None),
         }
@@ -393,6 +579,169 @@ fn genius_track(song: genius::MetadataSong) -> Track {
         release_date: song.release_date.unwrap_or_default(),
         album_artist,
         ..Track::default()
+    }
+}
+
+fn is_cyrillic(ch: char) -> bool {
+    matches!(ch, '\u{0400}'..='\u{04FF}')
+}
+
+#[derive(Deserialize)]
+struct DeezerSearchResults {
+    #[serde(default)]
+    data: Vec<DeezerSearchTrack>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DeezerSearchTrack {
+    id: u64,
+    title: String,
+    duration: Option<u64>,
+    artist: Option<Artist>,
+    album: Option<DeezerSearchAlbum>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DeezerSearchAlbum {
+    id: u64,
+    title: String,
+    cover_xl: Option<String>,
+    cover_big: Option<String>,
+    cover_medium: Option<String>,
+}
+
+impl DeezerSearchAlbum {
+    fn best_cover(&self) -> Option<String> {
+        self.cover_xl
+            .as_deref()
+            .or(self.cover_big.as_deref())
+            .or(self.cover_medium.as_deref())
+            .map(str::trim)
+            .filter(|url| url.starts_with("https://"))
+            .map(str::to_owned)
+    }
+}
+
+impl From<DeezerSearchTrack> for Track {
+    fn from(song: DeezerSearchTrack) -> Self {
+        let images = song
+            .album
+            .as_ref()
+            .and_then(DeezerSearchAlbum::best_cover)
+            .map(|url| vec![Artwork { url }]);
+        Self {
+            title: song.title,
+            artists: song.artist.map(|artist| vec![artist]),
+            album: song.album.map(|album| Album {
+                title: album.title,
+                images: images.clone(),
+                ..Album::default()
+            }),
+            duration_ms: song.duration.filter(|&d| d > 0).map(|d| d * 1000),
+            images,
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DeezerTrackDetail {
+    title: String,
+    duration: Option<u64>,
+    track_position: Option<u32>,
+    disk_number: Option<u32>,
+    release_date: String,
+    isrc: String,
+    contributors: Vec<Artist>,
+}
+
+impl DeezerTrackDetail {
+    fn apply_to(self, track: &mut Track) {
+        if !self.title.trim().is_empty() {
+            track.title = self.title.trim().to_owned();
+        }
+        if !self.contributors.is_empty() {
+            track.artists = Some(self.contributors);
+        }
+        if let Some(duration) = self.duration.filter(|&d| d > 0) {
+            track.duration_ms = Some(duration * 1000);
+        }
+        track.track_number = self.track_position.or(track.track_number);
+        track.disc_number = self.disk_number.or(track.disc_number);
+        if !self.release_date.trim().is_empty() {
+            track.release_date = self.release_date.trim().to_owned();
+        }
+        if !self.isrc.trim().is_empty() {
+            track.isrc = self.isrc.trim().to_owned();
+        }
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DeezerAlbumDetail {
+    title: String,
+    record_type: Option<String>,
+    release_date: String,
+    artist: Option<Artist>,
+    cover_xl: Option<String>,
+    cover_big: Option<String>,
+    genres: Option<DeezerGenres>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DeezerGenres {
+    data: Vec<DeezerGenre>,
+}
+
+#[derive(Deserialize)]
+struct DeezerGenre {
+    name: String,
+}
+
+impl DeezerAlbumDetail {
+    fn apply_to(self, track: &mut Track) {
+        let cover = self
+            .cover_xl
+            .as_deref()
+            .or(self.cover_big.as_deref())
+            .map(str::trim)
+            .filter(|url| url.starts_with("https://"))
+            .map(|url| vec![Artwork { url: url.to_owned() }]);
+        if let Some(images) = &cover {
+            track.images = Some(images.clone());
+        }
+        if let Some(artist) = self.artist.and_then(|a| clean(&a.name)) {
+            track.album_artist = Some(artist);
+        }
+        let album = track.album.get_or_insert_with(Album::default);
+        if !self.title.trim().is_empty() {
+            album.title = self.title.trim().to_owned();
+        }
+        if let Some(kind) = self.record_type.filter(|k| !k.trim().is_empty()) {
+            album.kind = Some(kind);
+        }
+        if !self.release_date.trim().is_empty() {
+            album.release_date = self.release_date.trim().to_owned();
+            album.verified_date = true;
+        }
+        if cover.is_some() {
+            album.images = cover;
+        }
+        if let Some(genres) = self.genres {
+            let names: Vec<_> = genres
+                .data
+                .into_iter()
+                .filter_map(|g| clean(&g.name))
+                .collect();
+            if !names.is_empty() {
+                track.genres = Some(names);
+            }
+        }
     }
 }
 
@@ -636,5 +985,65 @@ mod tests {
         assert!(matches_identity(&slightly_longer, &input));
         assert!(matches_title_and_tight_duration(&matched, &input));
         assert!(!matches_title_and_tight_duration(&slightly_longer, &input));
+    }
+
+    #[test]
+    fn deezer_track_and_album_payloads_map_to_full_catalog_metadata() {
+        let search: DeezerSearchResults = serde_json::from_str(
+            r#"{"data":[{
+                "id":809,
+                "title":"красивое",
+                "duration":134,
+                "artist":{"name":"cardinparis"},
+                "album":{"id":901,"title":"красивое","cover_xl":"https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg"}
+            }]}"#,
+        )
+        .unwrap();
+        let mut track = Track::from(search.data.into_iter().next().unwrap());
+        let detail: DeezerTrackDetail = serde_json::from_str(
+            r#"{
+                "title":"красивое",
+                "duration":134,
+                "track_position":1,
+                "disk_number":1,
+                "release_date":"2026-11-13",
+                "isrc":"RUAGW2647056",
+                "contributors":[{"name":"cardinparis"},{"name":"LOVV66"}]
+            }"#,
+        )
+        .unwrap();
+        detail.apply_to(&mut track);
+        let album: DeezerAlbumDetail = serde_json::from_str(
+            r#"{
+                "title":"красивое",
+                "record_type":"single",
+                "release_date":"2026-11-13",
+                "artist":{"name":"cardinparis"},
+                "cover_xl":"https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg",
+                "genres":{"data":[{"name":"Rap/Hip Hop"}]}
+            }"#,
+        )
+        .unwrap();
+        album.apply_to(&mut track);
+
+        let mut tags = Tags {
+            name: "Video".into(),
+            artists: vec!["Channel".into()],
+            ..Tags::default()
+        };
+        let mut date_origin = DateOrigin::Track;
+        track.apply(&mut tags, &mut date_origin, true);
+        assert_eq!(tags.name, "красивое");
+        assert_eq!(tags.artists, ["cardinparis", "LOVV66"]);
+        assert_eq!(tags.album.as_deref(), Some("красивое"));
+        assert_eq!(tags.album_artist.as_deref(), Some("cardinparis"));
+        assert_eq!(tags.is_single, Some(true));
+        assert_eq!(tags.release_date.as_deref(), Some("2026-11-13"));
+        assert_eq!(tags.isrc.as_deref(), Some("RUAGW2647056"));
+        assert_eq!(tags.genres, ["Rap/Hip Hop"]);
+        assert_eq!(
+            tags.cover_url.as_deref(),
+            Some("https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg")
+        );
     }
 }

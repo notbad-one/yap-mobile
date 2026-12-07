@@ -478,8 +478,21 @@ impl Library {
                 "Downloaded file is outside the library or has an unsupported format".into(),
             );
         }
+        let path_str = path.to_str().ok_or("File path is not valid UTF-8")?;
         let mut db = connect(&self.database)?;
         let tx = db.transaction()?;
+        if let Some(stale_id) = tx
+            .query_row(
+                "SELECT id FROM track WHERE path=?1
+                 AND (EXISTS (SELECT 1 FROM track_trash WHERE track_id=track.id)
+                      OR NOT EXISTS (SELECT 1 FROM source WHERE track_id=track.id))",
+                [path_str],
+                |row| row.get::<_, i64>(0),
+            )
+            .optional()?
+        {
+            clear_stale_track_state(&tx, stale_id)?;
+        }
         let id = index_track(
             &tx,
             path,
@@ -517,6 +530,24 @@ impl Library {
         tx.commit()?;
         Ok(track)
     }
+}
+
+pub(super) fn clear_stale_track_state(db: &Connection, track_id: i64) -> rusqlite::Result<()> {
+    for sql in [
+        "DELETE FROM track_trash WHERE track_id=?1",
+        "DELETE FROM external_download WHERE track_id=?1",
+        "DELETE FROM track_edits WHERE track_id=?1",
+        "DELETE FROM sync_import WHERE track_id=?1",
+        "DELETE FROM sync_pending_metadata WHERE track_id=?1",
+        "DELETE FROM sync_play_projection WHERE track_id=?1",
+        "DELETE FROM sync_identity WHERE track_id=?1",
+        "DELETE FROM fetched_lyrics WHERE track_id=?1",
+        "DELETE FROM metadata_log WHERE track_id=?1",
+        "UPDATE track SET play_count=0, added_at=NULL WHERE id=?1",
+    ] {
+        db.execute(sql, [track_id])?;
+    }
+    Ok(())
 }
 
 fn connect(path: &Path) -> rusqlite::Result<Connection> {

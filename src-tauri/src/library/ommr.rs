@@ -28,6 +28,7 @@ use providers::Sources;
 
 const PAGE_SIZE: i64 = 48;
 const REQUEST_INTERVAL: Duration = Duration::from_millis(1200);
+static DEEZER_NEXT: Mutex<Option<Instant>> = Mutex::const_new(None);
 
 #[derive(Default)]
 pub(super) struct Worker {
@@ -131,7 +132,7 @@ impl Worker {
         resolver: &Sources,
         download: Option<i64>,
     ) -> LibraryResult<bool> {
-        let current = || self.revision.load(Ordering::Relaxed) == revision;
+        let current = || download.is_some() || self.revision.load(Ordering::Relaxed) == revision;
         let mut cursor = 0;
         let mut consecutive_errors = 0;
         let mut last_update = Instant::now();
@@ -195,6 +196,7 @@ impl Worker {
                             }
                             let key = resolver.cache_key(source, &input)?;
                             let mut next = match source {
+                                MetadataSource::Deezer => DEEZER_NEXT.lock().await,
                                 MetadataSource::Itunes => super::catalog::ITUNES_NEXT.lock().await,
                                 MetadataSource::MusicBrainz => {
                                     super::catalog::BRAINZ_NEXT.lock().await
@@ -263,8 +265,9 @@ impl Worker {
                                         used_cache,
                                         track.catalogs.clone(),
                                     ));
+                                    let overwrite_identity = source_video_id.is_some() && !found;
                                     found = true;
-                                    track.apply(&mut tags, &mut date_origin, source_video_id.is_some());
+                                    track.apply(&mut tags, &mut date_origin, overwrite_identity);
                                 }
                                 Ok(None) => attempts.push(Attempt::new(
                                     source,
@@ -480,6 +483,7 @@ async fn publish(
         write_log(&tx, *id, status, attempts)?;
     }
     let mut updated = false;
+    let mut updated_paths = Vec::new();
     for (id, path, original, metadata, tags) in rows {
         let changed = if let Some((stamp, size)) = file_stamps.get(&id) {
             tx.execute(
@@ -496,6 +500,7 @@ async fn publish(
         };
         if changed {
             queries::index(&tx, id, &path, &tags)?;
+            updated_paths.push(path);
             updated = true;
         }
     }
@@ -506,6 +511,14 @@ async fn publish(
         tx.execute("UPDATE catalog_state SET revision=revision+1", [])?;
     }
     tx.commit()?;
+    if updated {
+        if let Ok(cache) = app.path().app_cache_dir() {
+            let covers = cache.join("covers");
+            for path in &updated_paths {
+                cover::invalidate_path_cache(&covers, Path::new(path));
+            }
+        }
+    }
     if !statuses.is_empty() {
         let _ = app.emit("library:metadata-log", ());
     }
@@ -565,32 +578,40 @@ fn strip_lookup_noise(mut value: &str) -> &str {
             break;
         };
         let lower = tag.trim().to_lowercase();
-        let is_noise = matches!(
-            lower.as_str(),
-            "official music video"
-                | "official video"
-                | "official audio"
-                | "official lyric video"
-                | "official lyrics video"
-                | "official visualizer"
-                | "official hd video"
-                | "music video"
-                | "lyric video"
-                | "lyrics video"
-                | "lyrics"
-                | "lyric"
-                | "visualizer"
-                | "audio"
-                | "4k remaster"
-                | "4k"
-                | "hd"
-                | "hq"
-                | "explicit"
-                | "clean"
-                | "официальный клип"
-                | "официальное видео"
-                | "официальное аудио"
-        );
+        let is_noise = lower.starts_with("prod.")
+            || lower.starts_with("prod by")
+            || lower.starts_with("produced by")
+            || matches!(
+                lower.as_str(),
+                "official music video"
+                    | "official video"
+                    | "official audio"
+                    | "official lyric video"
+                    | "official lyrics video"
+                    | "official visualizer"
+                    | "official hd video"
+                    | "music video"
+                    | "lyric video"
+                    | "lyrics video"
+                    | "lyrics"
+                    | "lyric"
+                    | "visualizer"
+                    | "audio"
+                    | "video"
+                    | "4k remaster"
+                    | "4k"
+                    | "hd"
+                    | "hq"
+                    | "explicit"
+                    | "clean"
+                    | "snippet"
+                    | "официальный клип"
+                    | "официальное видео"
+                    | "официальное аудио"
+                    | "клип"
+                    | "премьера"
+                    | "сниппет"
+            );
         if head.trim().is_empty() || !is_noise {
             break;
         }

@@ -314,6 +314,30 @@ pub fn write_cached_thumbnail(cache_file: &Path, bytes: &[u8]) {
     let _ = fs::write(cache_file, bytes);
 }
 
+pub(crate) fn invalidate_path_cache(cache_dir: &Path, track_path: &Path) {
+    let _ = fs::remove_file(cache_file_for_path(cache_dir, track_path));
+    let Some(key) = track_path.to_str() else {
+        return;
+    };
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let mut hasher = DefaultHasher::new();
+    key.hash(&mut hasher);
+    let prefix = format!("{:x}_s", hasher.finish());
+    if let Ok(entries) = fs::read_dir(cache_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            if name.starts_with(&prefix) && name.ends_with(".thumb") {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+}
+
 pub(crate) fn folder_cover(track: &Path) -> Option<Vec<u8>> {
     const MAX_SIZE: u64 = 16 * 1024 * 1024;
 

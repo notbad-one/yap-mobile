@@ -240,6 +240,7 @@ async fn save(
     let writer = library.lock_catalog_writer().await;
     let database = library.database_path().to_owned();
     let lyrics_changed = offsets.track.is_some();
+    let invalidate_cover = fields.is_some();
     let path = tauri::async_runtime::spawn_blocking(move || -> LibraryResult<String> {
         let _writer = writer;
         let mut db = connect(&database)?;
@@ -279,6 +280,11 @@ async fn save(
     if lyrics_changed {
         app.state::<crate::audio::AudioEngine>()
             .lyrics_changed(&path);
+    }
+    if invalidate_cover {
+        if let Ok(cache) = app.path().app_cache_dir() {
+            crate::cover::invalidate_path_cache(&cache.join("covers"), std::path::Path::new(&path));
+        }
     }
     let _ = app.emit("library:metadata", ());
     Ok(())

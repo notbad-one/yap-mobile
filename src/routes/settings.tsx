@@ -62,6 +62,7 @@ const TRANSITION_PRESETS: { value: TransitionPreset; label: string }[] = [
 
 const METADATA_SOURCES: { value: MetadataSource; label: string }[] = [
   { value: 'auto', label: 'Авто' },
+  { value: 'deezer', label: 'Deezer' },
   { value: 'itunes', label: 'iTunes' },
   { value: 'musicBrainz', label: 'MusicBrainz' },
   { value: 'genius', label: 'Genius' },

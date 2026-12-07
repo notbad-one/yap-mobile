@@ -158,6 +158,7 @@ impl Library {
                  JOIN track t ON t.id=COALESCE(r.audio_id, original.id)
                  WHERE instr(original.path, ' [')>0
                    AND EXISTS (SELECT 1 FROM source WHERE track_id=original.id)
+                   AND NOT EXISTS (SELECT 1 FROM track_trash WHERE track_id=t.id)
                  ORDER BY original.id",
                 super::versions::METADATA,
                 super::versions::PLAY_COUNT
