@@ -262,9 +262,71 @@ pub(crate) async fn search_youtube(
     Ok(results)
 }
 
+#[derive(Clone)]
 struct AudioStream {
     url: String,
     ext: &'static str,
+}
+
+#[derive(Clone, Copy)]
+struct InnertubeClient {
+    user_agent: &'static str,
+    context: &'static str,
+}
+
+const INNERTUBE_CLIENTS: &[InnertubeClient] = &[
+    InnertubeClient {
+        user_agent: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_0 like Mac OS X;)",
+        context: "IOS",
+    },
+    InnertubeClient {
+        user_agent: "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+        context: "ANDROID",
+    },
+];
+
+impl InnertubeClient {
+    fn payload(self, video_id: &str) -> Value {
+        if self.context == "ANDROID" {
+            json!({
+                "context": {
+                    "client": {
+                        "clientName": "ANDROID",
+                        "clientVersion": "20.10.38",
+                        "androidSdkVersion": 34,
+                        "osName": "Android",
+                        "osVersion": "14",
+                        "hl": "en",
+                        "gl": "US"
+                    }
+                },
+                "videoId": video_id,
+                "playbackContext": {
+                    "contentPlaybackContext": {
+                        "html5Preference": "HTML5_PREF_WANTS"
+                    }
+                },
+                "contentCheckOk": true,
+                "racyCheckOk": true
+            })
+        } else {
+            json!({
+                "context": {
+                    "client": {
+                        "clientName": "IOS",
+                        "clientVersion": "20.10.4",
+                        "deviceMake": "Apple",
+                        "deviceModel": "iPhone16,2",
+                        "osName": "iPhone",
+                        "osVersion": "18.3.0.22D63",
+                        "hl": "en",
+                        "gl": "US"
+                    }
+                },
+                "videoId": video_id
+            })
+        }
+    }
 }
 
 struct YouTubePlayerInfo {
@@ -273,35 +335,29 @@ struct YouTubePlayerInfo {
     author: Option<String>,
     duration: Option<f64>,
     thumbnail: Option<String>,
-    stream: Option<AudioStream>,
+    streams: Vec<AudioStream>,
 }
 
 async fn fetch_youtube_player(
     client: &Client,
     video_id: &str,
 ) -> Result<YouTubePlayerInfo, YtDlpError> {
-    let body = json!({
-        "context": {
-            "client": {
-                "clientName": "IOS",
-                "clientVersion": "20.10.4",
-                "deviceMake": "Apple",
-                "deviceModel": "iPhone16,2",
-                "osName": "iPhone",
-                "osVersion": "18.3.0.22D63",
-                "hl": "en",
-                "gl": "US"
-            }
-        },
-        "videoId": video_id
-    });
+    fetch_youtube_player_with_client(client, video_id, INNERTUBE_CLIENTS[0]).await
+}
+
+async fn fetch_youtube_player_with_client(
+    client: &Client,
+    video_id: &str,
+    innertube: InnertubeClient,
+) -> Result<YouTubePlayerInfo, YtDlpError> {
+    let body = innertube.payload(video_id);
     let body_bytes = serde_json::to_vec(&body).map_err(|_| YtDlpError::DownloadFailed)?;
     let response = timeout(
         REQUEST_TIMEOUT,
         client
             .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
             .header("Content-Type", "application/json")
-            .header("User-Agent", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_0 like Mac OS X;)")
+            .header("User-Agent", innertube.user_agent)
             .body(body_bytes)
             .send(),
     )
@@ -327,6 +383,7 @@ async fn fetch_youtube_player(
             if reason.to_ascii_lowercase().contains("age") {
                 return Err(YtDlpError::AgeRestricted);
             }
+            return Err(YtDlpError::DownloadFailed);
         }
         if status == "ERROR" || status == "UNPLAYABLE" {
             return Err(YtDlpError::DownloadFailed);
@@ -356,7 +413,7 @@ async fn fetch_youtube_player(
         .map(|thumb| best_yt_thumbnail(thumb, video_id))
         .or_else(|| Some(format!("https://i.ytimg.com/vi/{video_id}/hqdefault.jpg")));
 
-    let stream = pick_best_audio_stream(root.pointer("/streamingData/adaptiveFormats"));
+    let streams = pick_audio_streams(root.pointer("/streamingData/adaptiveFormats"));
 
     Ok(YouTubePlayerInfo {
         video_id: video_id.to_owned(),
@@ -364,13 +421,15 @@ async fn fetch_youtube_player(
         author,
         duration,
         thumbnail,
-        stream,
+        streams,
     })
 }
 
-fn pick_best_audio_stream(formats: Option<&Value>) -> Option<AudioStream> {
-    let formats = formats?.as_array()?;
-    let mut best: Option<(u8, u64, AudioStream)> = None;
+fn pick_audio_streams(formats: Option<&Value>) -> Vec<AudioStream> {
+    let Some(formats) = formats.and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut ranked: Vec<(u8, u64, AudioStream)> = Vec::new();
     for item in formats {
         let Some(mime) = item.get("mimeType").and_then(Value::as_str) else {
             continue;
@@ -389,22 +448,17 @@ fn pick_best_audio_stream(formats: Option<&Value>) -> Option<AudioStream> {
             continue;
         };
         let bitrate = item.get("bitrate").and_then(Value::as_u64).unwrap_or(0);
-        let better = match &best {
-            None => true,
-            Some((cur_pri, cur_rate, _)) => (priority, bitrate) > (*cur_pri, *cur_rate),
-        };
-        if better {
-            best = Some((
-                priority,
-                bitrate,
-                AudioStream {
-                    url: url.to_owned(),
-                    ext,
-                },
-            ));
-        }
+        ranked.push((
+            priority,
+            bitrate,
+            AudioStream {
+                url: url.to_owned(),
+                ext,
+            },
+        ));
     }
-    best.map(|(_, _, stream)| stream)
+    ranked.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
+    ranked.into_iter().map(|(_, _, stream)| stream).collect()
 }
 
 async fn write_stage_metadata(
@@ -523,6 +577,111 @@ async fn stream_to_file(
     Ok(())
 }
 
+async fn try_direct_youtube_download(
+    client: &Client,
+    stage: &Path,
+    video_id: &str,
+    cancelled: &mut watch::Receiver<JobPhase>,
+    progress: &Channel<DownloadProgress>,
+) -> Result<(PathBuf, Option<YouTubePlayerInfo>), (YtDlpError, Option<YouTubePlayerInfo>)> {
+    let mut meta_hint: Option<YouTubePlayerInfo> = None;
+    let mut last_error = YtDlpError::DownloadFailed;
+
+    for &innertube in INNERTUBE_CLIENTS {
+        let player = tokio::select! {
+            biased;
+            _ = wait_for_cancel(cancelled) => return Err((YtDlpError::DownloadCancelled, meta_hint)),
+            res = fetch_youtube_player_with_client(client, video_id, innertube) => res,
+        };
+        let player = match player {
+            Ok(info) => info,
+            Err(YtDlpError::DownloadCancelled) => {
+                return Err((YtDlpError::DownloadCancelled, meta_hint));
+            }
+            Err(err) => {
+                last_error = err;
+                continue;
+            }
+        };
+
+        let streams = player.streams.clone();
+        if meta_hint.is_none() {
+            meta_hint = Some(YouTubePlayerInfo {
+                video_id: player.video_id.clone(),
+                title: player.title.clone(),
+                author: player.author.clone(),
+                duration: player.duration,
+                thumbnail: player.thumbnail.clone(),
+                streams: Vec::new(),
+            });
+        }
+        if streams.is_empty() {
+            last_error = YtDlpError::DownloadFailed;
+            continue;
+        }
+
+        for stream in streams {
+            let filename = format!("audio.{}", stream.ext);
+            let target = stage.join(&filename);
+            let response = tokio::select! {
+                biased;
+                _ = wait_for_cancel(cancelled) => return Err((YtDlpError::DownloadCancelled, meta_hint)),
+                res = timeout(
+                    STREAM_TIMEOUT,
+                    client
+                        .get(&stream.url)
+                        .header("User-Agent", innertube.user_agent)
+                        .send(),
+                ) => match res {
+                    Ok(Ok(resp)) => resp,
+                    Ok(Err(_)) => {
+                        last_error = YtDlpError::DownloadFailed;
+                        continue;
+                    }
+                    Err(_) => {
+                        last_error = YtDlpError::DownloadTimedOut;
+                        continue;
+                    }
+                },
+            };
+
+            if !response.status().is_success() {
+                last_error = YtDlpError::DownloadFailed;
+                continue;
+            }
+
+            let _ = progress.send(DownloadProgress::Downloading { percent: Some(0.0) });
+            match stream_to_file(response, &target, cancelled, progress, 0.0, 100.0, None).await {
+                Ok(()) => {
+                    if let Some(meta) = meta_hint.as_ref() {
+                        write_stage_metadata(
+                            client,
+                            stage,
+                            video_id,
+                            &meta.title,
+                            meta.author.as_deref(),
+                            meta.thumbnail.as_deref(),
+                        )
+                        .await;
+                    }
+                    let _ = progress.send(DownloadProgress::Processing);
+                    return Ok((PathBuf::from(filename), meta_hint));
+                }
+                Err(YtDlpError::DownloadCancelled) => {
+                    let _ = tokio::fs::remove_file(&target).await;
+                    return Err((YtDlpError::DownloadCancelled, meta_hint));
+                }
+                Err(err) => {
+                    let _ = tokio::fs::remove_file(&target).await;
+                    last_error = err;
+                }
+            }
+        }
+    }
+
+    Err((last_error, meta_hint))
+}
+
 pub(crate) async fn download_youtube(
     stage: &Path,
     video_id: &str,
@@ -530,40 +689,35 @@ pub(crate) async fn download_youtube(
     progress: &Channel<DownloadProgress>,
 ) -> Result<PathBuf, YtDlpError> {
     let client = http_client()?;
-    let player = tokio::select! {
-        biased;
-        _ = wait_for_cancel(cancelled) => return Err(YtDlpError::DownloadCancelled),
-        res = fetch_youtube_player(client, video_id) => res?,
-    };
-    let stream = player.stream.ok_or(YtDlpError::DownloadFailed)?;
-    write_stage_metadata(
-        client,
-        stage,
-        video_id,
-        &player.title,
-        player.author.as_deref(),
-        player.thumbnail.as_deref(),
-    )
-    .await;
+    let (direct_error, meta_hint) =
+        match try_direct_youtube_download(client, stage, video_id, cancelled, progress).await {
+            Ok((filename, _)) => return Ok(filename),
+            Err((YtDlpError::DownloadCancelled, _)) => return Err(YtDlpError::DownloadCancelled),
+            Err(pair) => pair,
+        };
 
-    let filename = format!("audio.{}", stream.ext);
-    let target = stage.join(&filename);
-    let response = tokio::select! {
-        biased;
-        _ = wait_for_cancel(cancelled) => return Err(YtDlpError::DownloadCancelled),
-        res = timeout(
-            STREAM_TIMEOUT,
-            client
-                .get(&stream.url)
-                .header("User-Agent", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_0 like Mac OS X;)")
-                .send(),
-        ) => res.map_err(|_| YtDlpError::DownloadTimedOut)?.map_err(|_| YtDlpError::DownloadFailed)?,
-    };
+    // Direct Innertube audio CDN requests frequently return 403 without a PoToken;
+    // fall back transparently to SaveNow M4A/MP3 so downloads work reliably.
+    for fmt in ["m4a", "mp3"] {
+        match download_soundcloudrips_with_options(
+            stage,
+            video_id,
+            Some(fmt),
+            cancelled,
+            progress,
+            true,
+            None,
+            meta_hint.as_ref(),
+        )
+        .await
+        {
+            Ok(path) => return Ok(path),
+            Err(YtDlpError::DownloadCancelled) => return Err(YtDlpError::DownloadCancelled),
+            Err(_) => continue,
+        }
+    }
 
-    let _ = progress.send(DownloadProgress::Downloading { percent: Some(0.0) });
-    stream_to_file(response, &target, cancelled, progress, 0.0, 100.0, None).await?;
-    let _ = progress.send(DownloadProgress::Processing);
-    Ok(PathBuf::from(filename))
+    Err(direct_error)
 }
 
 #[derive(Deserialize)]
@@ -617,6 +771,27 @@ fn normalize_savenow_download_url(raw: &str) -> Option<String> {
     }
 }
 
+fn collect_savenow_download_urls(data: &SaveNowProgressResponse) -> Vec<String> {
+    let mut candidate_urls = Vec::new();
+    if let Some(primary) = data
+        .download_url
+        .as_deref()
+        .and_then(normalize_savenow_download_url)
+    {
+        candidate_urls.push(primary);
+    }
+    if let Some(alts) = data.alternative_download_urls.as_ref() {
+        for alt in alts {
+            if let Some(norm) = normalize_savenow_download_url(&alt.url) {
+                if !candidate_urls.contains(&norm) {
+                    candidate_urls.push(norm);
+                }
+            }
+        }
+    }
+    candidate_urls
+}
+
 pub(crate) async fn download_soundcloudrips(
     stage: &Path,
     video_id: &str,
@@ -624,12 +799,41 @@ pub(crate) async fn download_soundcloudrips(
     cancelled: &mut watch::Receiver<JobPhase>,
     progress: &Channel<DownloadProgress>,
 ) -> Result<PathBuf, YtDlpError> {
+    download_soundcloudrips_with_options(
+        stage,
+        video_id,
+        format,
+        cancelled,
+        progress,
+        true,
+        None,
+        None,
+    )
+    .await
+}
+
+async fn download_soundcloudrips_with_options(
+    stage: &Path,
+    video_id: &str,
+    format: Option<&str>,
+    cancelled: &mut watch::Receiver<JobPhase>,
+    progress: &Channel<DownloadProgress>,
+    write_metadata: bool,
+    byte_limit: Option<u64>,
+    meta_hint: Option<&YouTubePlayerInfo>,
+) -> Result<PathBuf, YtDlpError> {
     let client = http_client()?;
     let fmt = normalize_savenow_format(format);
     let yt_url = source_video_url(video_id)?;
 
-    // Fetch clean YouTube metadata in parallel as optional enrichment.
-    let yt_meta_future = fetch_youtube_player(client, video_id);
+    // Fetch clean YouTube metadata in parallel when no caller hint is provided.
+    let yt_meta_future = async {
+        if write_metadata && meta_hint.is_none() {
+            fetch_youtube_player(client, video_id).await.ok()
+        } else {
+            None
+        }
+    };
 
     let mut started: Option<(SaveNowStartResponse, &str)> = None;
     for &host in SAVENOW_HOSTS {
@@ -706,11 +910,12 @@ pub(crate) async fn download_soundcloudrips(
                                 percent: Some(mapped),
                             });
                         }
-                        if data.download_url.is_some() && data.success == Some(1) {
+                        let ready_urls = collect_savenow_download_urls(&data);
+                        if !ready_urls.is_empty() && data.success == Some(1) {
                             final_poll = data;
                             break;
                         }
-                        if data.download_url.is_none()
+                        if ready_urls.is_empty()
                             && (data.success == Some(1)
                                 || data.progress.is_some_and(|p| p >= 1000.0))
                         {
@@ -729,48 +934,33 @@ pub(crate) async fn download_soundcloudrips(
     }
 
     let poll_data = final_poll;
-    let mut candidate_urls = Vec::new();
-    if let Some(primary) = poll_data
-        .download_url
-        .as_deref()
-        .and_then(normalize_savenow_download_url)
-    {
-        candidate_urls.push(primary);
-    }
-    if let Some(alts) = poll_data.alternative_download_urls.as_ref() {
-        for alt in alts {
-            if let Some(norm) = normalize_savenow_download_url(&alt.url) {
-                if !candidate_urls.contains(&norm) {
-                    candidate_urls.push(norm);
-                }
-            }
-        }
-    }
+    let candidate_urls = collect_savenow_download_urls(&poll_data);
     if candidate_urls.is_empty() {
         return Err(YtDlpError::DownloadFailed);
     }
 
-    let yt_meta = yt_meta_future.await.ok();
-    let fallback_title = poll_data
-        .title
-        .as_deref()
-        .or_else(|| poll_data.info.as_ref().and_then(|i| i.title.as_deref()))
-        .or(start_data.title.as_deref())
-        .or_else(|| start_data.info.as_ref().and_then(|i| i.title.as_deref()));
-    let title = yt_meta
-        .as_ref()
-        .map(|m| m.title.as_str())
-        .or(fallback_title)
-        .unwrap_or(video_id);
-    let author = yt_meta.as_ref().and_then(|m| m.author.as_deref());
-    let thumb = yt_meta
-        .as_ref()
-        .and_then(|m| m.thumbnail.as_deref())
-        .or(poll_data.thumbnail_url.as_deref())
-        .or_else(|| poll_data.info.as_ref().and_then(|i| i.image.as_deref()))
-        .or(start_data.thumbnail_url.as_deref())
-        .or_else(|| start_data.info.as_ref().and_then(|i| i.image.as_deref()));
-    write_stage_metadata(client, stage, video_id, title, author, thumb).await;
+    let fetched_meta = yt_meta_future.await;
+    let yt_meta = meta_hint.or(fetched_meta.as_ref());
+    if write_metadata {
+        let fallback_title = poll_data
+            .title
+            .as_deref()
+            .or_else(|| poll_data.info.as_ref().and_then(|i| i.title.as_deref()))
+            .or(start_data.title.as_deref())
+            .or_else(|| start_data.info.as_ref().and_then(|i| i.title.as_deref()));
+        let title = yt_meta
+            .map(|m| m.title.as_str())
+            .or(fallback_title)
+            .unwrap_or(video_id);
+        let author = yt_meta.and_then(|m| m.author.as_deref());
+        let thumb = yt_meta
+            .and_then(|m| m.thumbnail.as_deref())
+            .or(poll_data.thumbnail_url.as_deref())
+            .or_else(|| poll_data.info.as_ref().and_then(|i| i.image.as_deref()))
+            .or(start_data.thumbnail_url.as_deref())
+            .or_else(|| start_data.info.as_ref().and_then(|i| i.image.as_deref()));
+        write_stage_metadata(client, stage, video_id, title, author, thumb).await;
+    }
 
     let filename = format!("audio.{fmt}");
     let target = stage.join(&filename);
@@ -799,13 +989,25 @@ pub(crate) async fn download_soundcloudrips(
                 continue;
             }
         };
-        match stream_to_file(response, &target, cancelled, progress, 50.0, 50.0, None).await {
+        match stream_to_file(
+            response,
+            &target,
+            cancelled,
+            progress,
+            50.0,
+            50.0,
+            byte_limit,
+        )
+        .await
+        {
             Ok(()) => {
                 downloaded = true;
                 break;
             }
             Err(YtDlpError::DownloadCancelled) => return Err(YtDlpError::DownloadCancelled),
+            Err(YtDlpError::PreviewTooLarge) => return Err(YtDlpError::PreviewTooLarge),
             Err(err) => {
+                let _ = tokio::fs::remove_file(&target).await;
                 last_error = err;
             }
         }
@@ -826,31 +1028,94 @@ pub(crate) async fn download_youtube_preview(
         .await
         .map_err(|_| YtDlpError::PreviewFailed)?;
     let client = http_client()?;
-    let player = fetch_youtube_player(client, video_id).await?;
-    let stream = player.stream.ok_or(YtDlpError::PreviewFailed)?;
-    let (file, path) = tempfile::Builder::new()
-        .prefix("yap-preview-")
-        .suffix(&format!(".{}", stream.ext))
-        .tempfile_in(cache_dir)
-        .map_err(|_| YtDlpError::PreviewFailed)?
-        .into_parts();
-    drop(file);
-
-    let response = timeout(
-        REQUEST_TIMEOUT,
-        client
-            .get(&stream.url)
-            .header("User-Agent", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_0 like Mac OS X;)")
-            .send(),
-    )
-    .await
-    .map_err(|_| YtDlpError::TimedOut)?
-    .map_err(|_| YtDlpError::PreviewFailed)?;
-
     let (_tx, mut rx) = watch::channel(JobPhase::Running);
     let noop = Channel::new(|_| Ok(()));
-    stream_to_file(response, &path, &mut rx, &noop, 0.0, 100.0, Some(max_bytes)).await?;
-    Ok(path)
+
+    for &innertube in INNERTUBE_CLIENTS {
+        let Ok(player) = fetch_youtube_player_with_client(client, video_id, innertube).await else {
+            continue;
+        };
+        for stream in player.streams {
+            let Ok(temp) = tempfile::Builder::new()
+                .prefix("yap-preview-")
+                .suffix(&format!(".{}", stream.ext))
+                .tempfile_in(cache_dir)
+            else {
+                return Err(YtDlpError::PreviewFailed);
+            };
+            let (file, path) = temp.into_parts();
+            drop(file);
+
+            let Ok(Ok(response)) = timeout(
+                REQUEST_TIMEOUT,
+                client
+                    .get(&stream.url)
+                    .header("User-Agent", innertube.user_agent)
+                    .send(),
+            )
+            .await
+            else {
+                continue;
+            };
+            if !response.status().is_success() {
+                continue;
+            }
+            match stream_to_file(
+                response,
+                &path,
+                &mut rx,
+                &noop,
+                0.0,
+                100.0,
+                Some(max_bytes),
+            )
+            .await
+            {
+                Ok(()) => return Ok(path),
+                Err(YtDlpError::PreviewTooLarge) => return Err(YtDlpError::PreviewTooLarge),
+                Err(_) => continue,
+            }
+        }
+    }
+
+    // Fallback to SaveNow M4A when direct CDN streams fail with 403/bot checks.
+    for fmt in ["m4a", "mp3"] {
+        let stage = tempfile::Builder::new()
+            .prefix("yap-preview-stage-")
+            .tempdir_in(cache_dir)
+            .map_err(|_| YtDlpError::PreviewFailed)?;
+        match download_soundcloudrips_with_options(
+            stage.path(),
+            video_id,
+            Some(fmt),
+            &mut rx,
+            &noop,
+            false,
+            Some(max_bytes),
+            None,
+        )
+        .await
+        {
+            Ok(rel_name) => {
+                let staged = stage.path().join(rel_name);
+                let (file, preview_path) = tempfile::Builder::new()
+                    .prefix("yap-preview-")
+                    .suffix(&format!(".{fmt}"))
+                    .tempfile_in(cache_dir)
+                    .map_err(|_| YtDlpError::PreviewFailed)?
+                    .into_parts();
+                drop(file);
+                tokio::fs::rename(&staged, &preview_path)
+                    .await
+                    .map_err(|_| YtDlpError::PreviewFailed)?;
+                return Ok(preview_path);
+            }
+            Err(YtDlpError::PreviewTooLarge) => return Err(YtDlpError::PreviewTooLarge),
+            Err(_) => continue,
+        }
+    }
+
+    Err(YtDlpError::PreviewFailed)
 }
 
 #[cfg(test)]
@@ -883,5 +1148,52 @@ mod tests {
             normalize_savenow_download_url("https://bernice23.savenow.to/api/v2/download/abc").as_deref(),
             Some("https://bernice23.savenow.to/api/v2/download/abc")
         );
+    }
+
+    #[test]
+    fn prioritizes_m4a_before_webm_and_preserves_bitrate_order() {
+        let formats = json!([
+            { "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 160000, "url": "https://cdn/w160" },
+            { "mimeType": "audio/mp4; codecs=\"mp4a.40.5\"", "bitrate": 48000, "url": "https://cdn/m48" },
+            { "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 128000, "url": "https://cdn/m128" },
+            { "mimeType": "video/mp4", "bitrate": 500000, "url": "https://cdn/v500" }
+        ]);
+        let picked = pick_audio_streams(Some(&formats));
+        let urls: Vec<&str> = picked.iter().map(|s| s.url.as_str()).collect();
+        assert_eq!(urls, vec!["https://cdn/m128", "https://cdn/m48", "https://cdn/w160"]);
+    }
+
+    #[test]
+    fn collects_alternative_savenow_urls_when_primary_missing() {
+        let resp = SaveNowProgressResponse {
+            progress: Some(1000.0),
+            success: Some(1),
+            download_url: None,
+            alternative_download_urls: Some(vec![SaveNowAlternativeUrl {
+                url: "http://p.savenow.to/dl/test.m4a".into(),
+            }]),
+            title: None,
+            thumbnail_url: None,
+            info: None,
+        };
+        assert_eq!(
+            collect_savenow_download_urls(&resp),
+            vec!["https://p.savenow.to/dl/test.m4a"]
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires live YouTube and SaveNow network access"]
+    async fn downloads_youtube_via_fallback_when_direct_returns_403() {
+        let stage = tempfile::tempdir().unwrap();
+        let (_tx, mut rx) = watch::channel(JobPhase::Running);
+        let progress = Channel::new(|_| Ok(()));
+        let rel = download_youtube(stage.path(), "4EfM6rPmxow", &mut rx, &progress)
+            .await
+            .expect("download_youtube should succeed via fallback");
+        let audio = stage.path().join(&rel);
+        let meta = std::fs::metadata(&audio).unwrap();
+        assert!(meta.len() > 100_000, "unexpectedly small audio file: {}", meta.len());
+        assert!(stage.path().join("source.info.json").is_file());
     }
 }
