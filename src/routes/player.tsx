@@ -79,8 +79,9 @@ function PlayerSeekBar({
           className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         />
         <div
-          className="pointer-events-none absolute top-1/2 h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-yap-text"
-          style={{ left: `${progress}%` }}
+          data-seek-thumb
+          className="pointer-events-none absolute top-1/2 h-[18px] w-[18px] -translate-y-1/2 rounded-full bg-yap-text"
+          style={{ left: `calc((100% - 18px) * ${progress / 100})` }}
         />
       </div>
       <div className="flex items-center justify-between text-[12px] text-yap-muted tabular-nums">
