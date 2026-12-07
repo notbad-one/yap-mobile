@@ -170,6 +170,7 @@ impl Sources {
                         .await?;
                     candidate = response
                         .data
+                        .unwrap_or_default()
                         .into_iter()
                         .map(|song| {
                             let id = song.id;
@@ -200,6 +201,7 @@ impl Sources {
                                 .await?;
                             candidate = response
                                 .data
+                                .unwrap_or_default()
                                 .into_iter()
                                 .map(|song| {
                                     let id = song.id;
@@ -230,17 +232,20 @@ impl Sources {
                         .await?;
                     candidate = response
                         .data
+                        .unwrap_or_default()
                         .into_iter()
-                        .map(|song| {
+                        .enumerate()
+                        .map(|(rank, song)| {
                             let id = song.id;
                             let album_id = song.album.as_ref().map(|a| a.id);
                             let track = Track::from(song);
-                            (id, album_id, track)
+                            (rank, id, album_id, track)
                         })
-                        .filter(|(_, _, track)| matches_title_and_tight_duration(track, input))
-                        .min_by_key(|(_, _, track)| {
-                            (!matches_identity(track, input), duration_diff_ms(track, input.duration))
-                        });
+                        .filter(|(_, _, _, track)| matches_title_and_tight_duration(track, input))
+                        .min_by_key(|(rank, _, _, track)| {
+                            (!matches_identity(track, input), *rank)
+                        })
+                        .map(|(_, id, album_id, track)| (id, album_id, track));
                 }
                 let Some((track_id, album_id, mut track)) = candidate else {
                     return Ok(None);
@@ -589,7 +594,7 @@ fn is_cyrillic(ch: char) -> bool {
 #[derive(Deserialize)]
 struct DeezerSearchResults {
     #[serde(default)]
-    data: Vec<DeezerSearchTrack>,
+    data: Option<Vec<DeezerSearchTrack>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -655,7 +660,7 @@ struct DeezerTrackDetail {
     disk_number: Option<u32>,
     release_date: String,
     isrc: String,
-    contributors: Vec<Artist>,
+    contributors: Option<Vec<Artist>>,
 }
 
 impl DeezerTrackDetail {
@@ -663,8 +668,8 @@ impl DeezerTrackDetail {
         if !self.title.trim().is_empty() {
             track.title = self.title.trim().to_owned();
         }
-        if !self.contributors.is_empty() {
-            track.artists = Some(self.contributors);
+        if let Some(contributors) = self.contributors.filter(|c| !c.is_empty()) {
+            track.artists = Some(contributors);
         }
         if let Some(duration) = self.duration.filter(|&d| d > 0) {
             track.duration_ms = Some(duration * 1000);
@@ -695,7 +700,7 @@ struct DeezerAlbumDetail {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct DeezerGenres {
-    data: Vec<DeezerGenre>,
+    data: Option<Vec<DeezerGenre>>,
 }
 
 #[derive(Deserialize)]
@@ -732,9 +737,8 @@ impl DeezerAlbumDetail {
         if cover.is_some() {
             album.images = cover;
         }
-        if let Some(genres) = self.genres {
+        if let Some(genres) = self.genres.and_then(|g| g.data) {
             let names: Vec<_> = genres
-                .data
                 .into_iter()
                 .filter_map(|g| clean(&g.name))
                 .collect();
@@ -999,7 +1003,7 @@ mod tests {
             }]}"#,
         )
         .unwrap();
-        let mut track = Track::from(search.data.into_iter().next().unwrap());
+        let mut track = Track::from(search.data.unwrap_or_default().into_iter().next().unwrap());
         let detail: DeezerTrackDetail = serde_json::from_str(
             r#"{
                 "title":"красивое",

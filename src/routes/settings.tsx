@@ -612,9 +612,10 @@ function SettingsPage() {
               <button
                 type="submit"
                 disabled={savingGenius}
-                className="h-[38px] rounded-[10px] bg-yap-accent px-[12px] text-[13px] font-medium text-white"
+                className="flex h-[38px] items-center justify-center gap-[6px] rounded-[10px] bg-yap-accent px-[12px] text-[13px] font-medium text-white disabled:opacity-70"
               >
-                {savingGenius ? '...' : 'Сохранить'}
+                {savingGenius && <span className="kit-spinner text-[12px]" />}
+                <span>Сохранить</span>
               </button>
             </form>
           )}

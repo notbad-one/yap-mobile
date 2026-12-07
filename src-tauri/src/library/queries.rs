@@ -575,7 +575,8 @@ fn read_search_queue(
     let mut entries = query_queue(db, query)?;
     let mut seen: HashSet<_> = entries.iter().map(|entry| entry.id).collect();
     let mut lookup = db.prepare(&format!(
-        "SELECT t.id, t.path, i.gain FROM track_index i JOIN track t ON t.id=i.id
+        "SELECT t.id, t.path, i.gain, json_extract(t.metadata, '$.artists[0]'), i.album_artist, i.album_name
+         FROM track_index i JOIN track t ON t.id=i.id
          WHERE t.id=?1 AND {ACTIVE} AND {PRIMARY}"
     ))?;
     for id in linked_ids {
