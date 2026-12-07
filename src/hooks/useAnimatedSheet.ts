@@ -5,6 +5,7 @@ type AnimatedSheetOptions = {
   open: boolean;
   onClose: () => void;
   swipeThreshold?: number;
+  swipeDisabled?: boolean;
 };
 
 const EXIT_MS = 210;
@@ -19,7 +20,12 @@ function isInsideScrolledArea(target: EventTarget | null) {
   return false;
 }
 
-export function useAnimatedSheet({ open, onClose, swipeThreshold = 72 }: AnimatedSheetOptions) {
+export function useAnimatedSheet({
+  open,
+  onClose,
+  swipeThreshold = 72,
+  swipeDisabled = false,
+}: AnimatedSheetOptions) {
   const [rendered, setRendered] = useState(open);
   const [phase, setPhase] = useState<'enter' | 'idle' | 'closing'>('enter');
   const [dragY, setDragY] = useState(0);
@@ -130,7 +136,7 @@ export function useAnimatedSheet({ open, onClose, swipeThreshold = 72 }: Animate
   }, []);
 
   const onTouchStart = (e: TouchEvent) => {
-    if (closingRef.current || e.touches.length !== 1) return;
+    if (swipeDisabled || closingRef.current || e.touches.length !== 1) return;
     if (isInsideScrolledArea(e.target)) return;
     startYRef.current = e.touches[0].clientY;
     startXRef.current = e.touches[0].clientX;
@@ -140,6 +146,7 @@ export function useAnimatedSheet({ open, onClose, swipeThreshold = 72 }: Animate
 
   const onTouchMove = (e: TouchEvent) => {
     if (
+      swipeDisabled ||
       closingRef.current ||
       startYRef.current === null ||
       startXRef.current === null ||
@@ -151,10 +158,14 @@ export function useAnimatedSheet({ open, onClose, swipeThreshold = 72 }: Animate
     const dx = Math.abs(e.touches[0].clientX - startXRef.current);
 
     if (!draggingRef.current) {
-      if (dy > 10 && dy > dx * 1.2) {
+      if (dy > 8 && dy > dx * 1.15) {
         draggingRef.current = true;
+        if (enterTimerRef.current !== null) {
+          window.clearTimeout(enterTimerRef.current);
+          enterTimerRef.current = null;
+        }
         setPhase('idle');
-      } else if (dy < -8 || dx > 16) {
+      } else if (dy < -8 || (dx > 24 && dx > dy)) {
         startYRef.current = null;
         startXRef.current = null;
         return;
@@ -169,6 +180,16 @@ export function useAnimatedSheet({ open, onClose, swipeThreshold = 72 }: Animate
   };
 
   const onTouchEnd = () => {
+    if (swipeDisabled) {
+      startYRef.current = null;
+      startXRef.current = null;
+      draggingRef.current = false;
+      if (dragYRef.current !== 0) {
+        dragYRef.current = 0;
+        setDragY(0);
+      }
+      return;
+    }
     if (draggingRef.current) {
       const elapsed = Date.now() - startTimeRef.current;
       const currentY = dragYRef.current;

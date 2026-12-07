@@ -33,6 +33,8 @@ export function UpdatePrompt() {
   } = useAnimatedSheet({
     open: isOpen,
     onClose: dismissPrompt,
+    swipeThreshold: 48,
+    swipeDisabled: downloading,
   });
 
   const info = (availableUpdate?.hasUpdate ? availableUpdate : lastUpdateRef.current) ?? null;
@@ -45,7 +47,7 @@ export function UpdatePrompt() {
   return (
     <div
       style={backdropStyle}
-      className={`${backdropClass} fixed inset-0 z-50 flex items-end justify-center bg-black/70`}
+      className={`${backdropClass} fixed inset-0 z-50 flex touch-none items-end justify-center bg-black/70`}
       onClick={() => {
         if (!downloading) requestClose();
       }}
@@ -54,11 +56,11 @@ export function UpdatePrompt() {
         {...sheetProps}
         style={sheetStyle}
         onClick={(e) => e.stopPropagation()}
-        className={`${sheetEnterClass} w-full max-w-[480px] rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px]`}
+        className={`${sheetEnterClass} flex max-h-[84dvh] w-full max-w-[480px] touch-none flex-col rounded-t-[24px] border-t border-yap-border-strong bg-yap-surface-alt px-[16px] pb-[max(20px,env(safe-area-inset-bottom))] pt-[10px]`}
       >
-        <div className="mx-auto mb-[14px] h-[4px] w-[38px] rounded-full bg-yap-pill" />
+        <div className="mx-auto mb-[14px] h-[4px] w-[38px] flex-none rounded-full bg-yap-pill" />
 
-        <div className="mb-[10px] flex items-center gap-[10px]">
+        <div className="mb-[10px] flex flex-none items-center gap-[10px]">
           <div className="flex h-[42px] w-[42px] flex-none items-center justify-center rounded-[12px] bg-yap-accent/20 text-yap-accent-light">
             <IconRefresh size={20} />
           </div>
@@ -74,13 +76,18 @@ export function UpdatePrompt() {
         </div>
 
         {info.notes && (
-          <p className="m-0 mb-[12px] line-clamp-4 whitespace-pre-line rounded-[12px] border border-yap-border bg-yap-surface px-[12px] py-[10px] text-[13px] leading-[1.35] text-yap-muted">
-            {info.notes}
-          </p>
+          <div
+            data-update-notes
+            className="mb-[12px] min-h-0 max-h-[38dvh] overflow-y-auto overscroll-contain touch-pan-y rounded-[12px] border border-yap-border bg-yap-surface px-[12px] py-[10px] [scrollbar-width:thin]"
+          >
+            <p className="m-0 whitespace-pre-wrap break-words text-[13px] leading-[1.45] text-yap-muted">
+              {info.notes}
+            </p>
+          </div>
         )}
 
         {downloading && (
-          <div className="mb-[12px] flex flex-col gap-[6px]">
+          <div className="mb-[12px] flex flex-none flex-col gap-[6px]">
             <div className="h-[6px] w-full overflow-hidden rounded-full bg-yap-elevated">
               <div
                 className="h-full rounded-full bg-yap-accent transition-[width] duration-150 ease-out"
