@@ -45,10 +45,10 @@ function PlayerSeekBar({
   const commitDragSeek = () => {
     const target = draggingTimeRef.current;
     draggingTimeRef.current = null;
-    setDraggingTime(null);
     if (target !== null && trackPath) {
       commitSeek(trackPath, target);
     }
+    setDraggingTime(null);
   };
 
   return (

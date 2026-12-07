@@ -89,8 +89,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
       }
 
       if (manual) {
-        set({ checking: false });
-        await get().installUpdate();
+        set({ promptOpen: true, dismissedVersion: null });
         return;
       }
 

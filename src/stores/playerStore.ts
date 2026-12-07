@@ -125,6 +125,8 @@ type PlayerState = {
 
 const PLAYER_STORE_ID = 'player';
 let lastSnapshot: AudioSnapshot | undefined;
+let pendingSeek: { path: string; target: number; seq: number; acked: boolean; until: number } | null = null;
+let seekSeq = 0;
 let lastSavedAt = 0;
 let replenishInFlight = false;
 let lastReplenishKey = '';
@@ -289,6 +291,18 @@ const applySnapshot = (snapshot: AudioSnapshot) => {
   const nextTrack = nextTrackChanged ? resolveKnownTrack(nextMetadataPath) : state.nextTrack;
   const prevTrack = prevTrackChanged ? resolveKnownTrack(prevMetadataPath) : state.prevTrack;
 
+  let nextTime = snapshot.position;
+  if (pendingSeek) {
+    const sameTrack = snapshot.path === pendingSeek.path;
+    const nearTarget = sameTrack && Math.abs(snapshot.position - pendingSeek.target) <= 0.8;
+    const expired = Date.now() > pendingSeek.until;
+    if (!sameTrack || (pendingSeek.acked && nearTarget) || expired) {
+      pendingSeek = null;
+    } else {
+      nextTime = pendingSeek.target;
+    }
+  }
+
   usePlayerStore.setState({
     queueGeneration: snapshot.queueGeneration,
     queueIndex: snapshot.queueIndex,
@@ -303,7 +317,7 @@ const applySnapshot = (snapshot: AudioSnapshot) => {
     clipId: snapshot.clipId,
     timeline: snapshot.timeline,
     playing: snapshot.playing,
-    currentTime: snapshot.position,
+    currentTime: nextTime,
     duration: snapshot.duration ?? currentTrack?.duration ?? 0,
     volume: snapshot.volume,
     preview: snapshot.preview,
@@ -426,8 +440,12 @@ const maybeReplenishQueue = (snapshot: AudioSnapshot) => {
   })();
 };
 
-const send = async (action: AudioAction) => {
+const send = async (action: AudioAction, seekId?: number) => {
   const snapshot = await invoke<AudioSnapshot>('audio_control', { action });
+  if (action.type === 'seek' && pendingSeek && seekId === pendingSeek.seq) {
+    pendingSeek.acked = true;
+    pendingSeek.until = Date.now() + 350;
+  }
   applySnapshot(snapshot);
   if (action.type === 'seek' && snapshot.path === action.path && !snapshot.error) {
     void savePlayerState().catch((error) => console.warn('Could not save playback position', error));
@@ -661,7 +679,21 @@ export const usePlayerStore = create<PlayerState>((_set, get) => {
   transition: null,
   setVolume: (volume) => (isTauri() ? dispatch({ type: 'volume', volume }) : undefined),
   setPlaying: (playing) => (isTauri() ? dispatch({ type: 'playing', playing }) : webAudio.setPlaying(playing)),
-  commitSeek: (path, position) => (isTauri() ? dispatch({ type: 'seek', path, position }) : webAudio.seek(position)),
+  commitSeek: (path, position) => {
+    if (!isTauri()) {
+      webAudio.seek(position);
+      return;
+    }
+    const seq = ++seekSeq;
+    pendingSeek = { path, target: position, seq, acked: false, until: Date.now() + 900 };
+    if (get().currentTrackPath === path) {
+      usePlayerStore.setState({ currentTime: position });
+    }
+    void send({ type: 'seek', path, position }, seq).catch((error) => {
+      if (pendingSeek?.seq === seq) pendingSeek = null;
+      toast.error('Не удалось выполнить команду плеера', error);
+    });
+  },
   playTrack: (track, queue) => {
     if (!isTauri()) {
       webAudio.playTrack(track, queue);
