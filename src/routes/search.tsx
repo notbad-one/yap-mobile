@@ -1,9 +1,12 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { CollapsibleHeader } from '@/components/CollapsibleHeader';
+import { ExternalAlbumSheet } from '@/components/ExternalAlbumSheet';
 import { ExternalResultRow } from '@/components/ExternalResultRow';
 import {
+  IconAlbum,
   IconCalendar,
+  IconChevronRight,
   IconClock,
   IconFolder,
   IconRefresh,
@@ -20,8 +23,12 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { formatTrackCount } from '@/utils/collections';
 import { isTauri } from '@/utils/isTauri';
 import {
+  albumReleaseKey,
   cancelMusicDownload,
   downloadAndPlayMusic,
+  type ExternalAlbumSearchResult,
+  searchExternalAlbums,
+  useAlbumDownload,
   useMusicDownload,
 } from '@/utils/musicDownload';
 import { toggleExternalPreview, useMusicPreview } from '@/utils/musicPreview';
@@ -56,18 +63,28 @@ function SearchPage() {
   const preview = usePlayerStore((s) => s.preview);
   const playTrack = usePlayerStore((s) => s.playTrack);
   const activeDownload = useMusicDownload((s) => s.active);
+  const activeAlbumDownload = useAlbumDownload((s) => s.active);
   const previewVideoId = useMusicPreview((s) => s.videoId);
 
   const [externalResults, setExternalResults] = useState<MusicSearchResult[]>([]);
   const [externalLoading, setExternalLoading] = useState(false);
   const [externalError, setExternalError] = useState<string | null>(null);
+  const [externalAlbums, setExternalAlbums] = useState<ExternalAlbumSearchResult[]>([]);
+  const [externalAlbumsLoading, setExternalAlbumsLoading] = useState(false);
+  const [externalAlbumsError, setExternalAlbumsError] = useState<string | null>(null);
+  const [selectedExternalAlbum, setSelectedExternalAlbum] = useState<ExternalAlbumSearchResult | null>(
+    null,
+  );
   const [externalAttempt, setExternalAttempt] = useState(0);
   const searchSeq = useRef(0);
+  const albumSearchSeq = useRef(0);
 
   const trimmed = query.trim();
   const searching = trimmed.length > 0 || quickFilter !== 'none';
   const showExternal =
     isTauri() && trimmed.length >= 2 && (filter === 'all' || filter === 'youtube' || filter === 'tracks');
+  const showExternalAlbums =
+    isTauri() && trimmed.length >= 2 && (filter === 'all' || filter === 'albums');
 
   useEffect(() => {
     const seq = ++searchSeq.current;
@@ -106,6 +123,44 @@ function SearchPage() {
 
     return () => window.clearTimeout(timer);
   }, [trimmed, showExternal, externalAttempt]);
+
+  useEffect(() => {
+    const seq = ++albumSearchSeq.current;
+    if (!showExternalAlbums) {
+      setExternalAlbumsLoading(false);
+      if (trimmed.length < 2) {
+        setExternalAlbums([]);
+        setExternalAlbumsError(null);
+      }
+      return;
+    }
+
+    setExternalAlbumsLoading(true);
+    setExternalAlbumsError(null);
+    const delay = externalAttempt > 0 ? 0 : 350;
+    const timer = window.setTimeout(() => {
+      void searchExternalAlbums(trimmed)
+        .then((results) => {
+          if (albumSearchSeq.current !== seq) return;
+          setExternalAlbums(results);
+          setExternalAlbumsError(null);
+        })
+        .catch((error) => {
+          if (albumSearchSeq.current !== seq) return;
+          setExternalAlbums([]);
+          setExternalAlbumsError(
+            error instanceof Error ? error.message : 'Не удалось найти альбомы в сети',
+          );
+        })
+        .finally(() => {
+          if (albumSearchSeq.current === seq) {
+            setExternalAlbumsLoading(false);
+          }
+        });
+    }, delay);
+
+    return () => window.clearTimeout(timer);
+  }, [trimmed, showExternalAlbums, externalAttempt]);
 
   const externalIds = useMemo(
     () => (showExternal ? externalResults.map((item) => item.id) : []),
@@ -151,7 +206,7 @@ function SearchPage() {
             setExternalAttempt(0);
             if (!v.trim()) setQuickFilter('none');
           }}
-          placeholder="Поиск по медиатеке и YouTube..."
+          placeholder="Поиск треков, альбомов и YouTube..."
           autoFocus
           onSubmit={() => {
             commitQuery(query);
@@ -358,6 +413,86 @@ function SearchPage() {
             </section>
           )}
 
+          {showExternalAlbums && (
+            <section className="flex flex-col gap-[6px]">
+              <div className="flex items-center justify-between">
+                <span className="text-[13px] font-medium text-yap-muted">Альбомы в сети</span>
+                {externalAlbumsLoading && <span className="kit-spinner !h-[14px] !w-[14px]" />}
+              </div>
+              {externalAlbumsError ? (
+                <div className="flex items-center justify-between gap-[10px] rounded-[12px] border border-yap-border bg-yap-surface px-[12px] py-[10px]">
+                  <span className="text-[12px] text-yap-muted">{externalAlbumsError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setExternalAttempt((n) => n + 1)}
+                    className="flex h-[30px] flex-none items-center gap-[5px] rounded-[8px] border border-yap-border bg-yap-surface-alt px-[10px] text-[12px] text-yap-text"
+                  >
+                    <IconRefresh size={13} />
+                    <span>Повторить</span>
+                  </button>
+                </div>
+              ) : externalAlbums.length > 0 ? (
+                <div className="flex flex-col gap-[6px]">
+                  {externalAlbums.slice(0, filter === 'all' ? 6 : 24).map((album) => {
+                    const key = albumReleaseKey(album.reference);
+                    const isDownloading = activeAlbumDownload?.releaseKey === key;
+                    const kindText = album.kind === 'ep' ? 'EP' : album.kind === 'single' ? 'Сингл' : null;
+                    const yearText = album.date?.slice(0, 4) ?? null;
+                    const countText =
+                      album.trackCount && album.trackCount > 0
+                        ? formatTrackCount(album.trackCount)
+                        : null;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setSelectedExternalAlbum(album)}
+                        className="flex items-center gap-[10px] rounded-[12px] border border-yap-border bg-yap-surface px-[10px] py-[8px] text-left hover:bg-yap-hover"
+                      >
+                        <div className="flex h-[44px] w-[44px] flex-none items-center justify-center overflow-hidden rounded-[8px] bg-yap-surface-alt text-yap-muted">
+                          {album.artwork ? (
+                            <img
+                              src={album.artwork}
+                              alt={album.title}
+                              loading="lazy"
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <IconAlbum size={20} />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="m-0 truncate text-[14px] font-medium text-yap-text">
+                            {album.title}
+                          </p>
+                          <p className="m-0 truncate text-[12px] text-yap-muted">
+                            {[album.artist, kindText, yearText, countText]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        </div>
+                        {isDownloading ? (
+                          <div className="flex flex-none items-center gap-[6px] text-[11px] font-medium text-yap-accent">
+                            <span className="kit-spinner !h-[14px] !w-[14px]" />
+                            <span>
+                              {activeAlbumDownload.completed}/{activeAlbumDownload.total}
+                            </span>
+                          </div>
+                        ) : (
+                          <IconChevronRight size={16} className="flex-none text-yap-muted" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : !externalAlbumsLoading && filter === 'albums' && albums.length === 0 ? (
+                <div className="rounded-[14px] border border-yap-border bg-yap-surface p-[20px] text-center">
+                  <p className="m-0 text-[13px] text-yap-muted">Альбомы не найдены</p>
+                </div>
+              ) : null}
+            </section>
+          )}
+
           {(filter === 'all' || filter === 'playlists') && playlists.length > 0 && (
             <section className="flex flex-col gap-[6px]">
               <span className="text-[13px] font-medium text-yap-muted">Плейлисты</span>
@@ -462,13 +597,19 @@ function SearchPage() {
             albums.length === 0 &&
             artists.length === 0 &&
             playlists.length === 0 &&
-            !showExternal && (
+            !showExternal &&
+            !showExternalAlbums && (
               <div className="rounded-[14px] border border-yap-border bg-yap-surface p-[24px] text-center">
                 <p className="m-0 text-[14px] text-yap-muted">Ничего не найдено</p>
               </div>
             )}
         </>
       )}
+
+      <ExternalAlbumSheet
+        album={selectedExternalAlbum}
+        onClose={() => setSelectedExternalAlbum(null)}
+      />
     </div>
   );
 }

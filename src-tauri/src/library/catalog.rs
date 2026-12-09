@@ -453,6 +453,19 @@ struct AppleItem {
     primary_genre_name: Option<String>,
 }
 
+fn upgrade_apple_artwork(value: Option<String>) -> Option<String> {
+    let mut url = Url::parse(safe_image(value)?.as_str()).ok()?;
+    if url.host_str().is_some_and(|host| host.ends_with(".mzstatic.com")) {
+        let path = url.path().to_owned();
+        if let Some((prefix, suffix)) = path.rsplit_once('/') {
+            if let Some(ext) = suffix.strip_prefix("100x100bb.") {
+                url.set_path(&format!("{prefix}/600x600bb.{ext}"));
+            }
+        }
+    }
+    Some(url.into())
+}
+
 impl AppleItem {
     fn summary(self) -> Option<ReleaseSummary> {
         let (name, mut kind) = release_title(&self.collection_name);
@@ -468,9 +481,191 @@ impl AppleItem {
             title: name.to_owned(),
             kind,
             date: date(self.release_date),
-            artwork: safe_image(self.artwork_url100),
+            artwork: upgrade_apple_artwork(self.artwork_url100),
         })
     }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DeezerAlbumSearchResults {
+    data: Vec<DeezerAlbumSearchItem>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DeezerAlbumSearchItem {
+    id: u64,
+    title: String,
+    cover_xl: Option<String>,
+    cover_big: Option<String>,
+    cover_medium: Option<String>,
+    nb_tracks: Option<usize>,
+    record_type: Option<String>,
+    artist: Option<DeezerAlbumArtist>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DeezerAlbumArtist {
+    name: String,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DeezerAlbumFull {
+    title: String,
+    release_date: Option<String>,
+    cover_xl: Option<String>,
+    cover_big: Option<String>,
+    cover_medium: Option<String>,
+    nb_tracks: Option<usize>,
+    artist: Option<DeezerAlbumArtist>,
+    genres: Option<DeezerAlbumGenres>,
+    tracks: Option<DeezerAlbumTracks>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DeezerAlbumGenres {
+    data: Vec<DeezerAlbumGenre>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DeezerAlbumGenre {
+    name: String,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DeezerAlbumTracks {
+    data: Vec<DeezerAlbumTrack>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DeezerAlbumTrack {
+    title: String,
+    duration: Option<u64>,
+    track_position: Option<u32>,
+    disk_number: Option<u32>,
+    artist: Option<DeezerAlbumArtist>,
+}
+
+fn deezer_kind(record_type: Option<&str>, track_count: Option<usize>) -> ReleaseKind {
+    match record_type.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+        Some("ep") => ReleaseKind::Ep,
+        Some("single") if track_count.is_none_or(|c| c <= 1) => ReleaseKind::Single,
+        _ => ReleaseKind::Album,
+    }
+}
+
+async fn deezer_album_search(
+    client: &Client,
+    query: &str,
+) -> LibraryResult<Vec<CatalogSearchResult>> {
+    let response: DeezerAlbumSearchResults = json(
+        client
+            .get("https://api.deezer.com/search/album")
+            .query(&[("q", query), ("limit", "18")])
+            .send()
+            .await?,
+    )
+    .await?;
+    Ok(response
+        .data
+        .into_iter()
+        .filter_map(|item| {
+            let (name, _) = release_title(&item.title);
+            let artist = item.artist.map(|a| a.name).unwrap_or_default();
+            if name.trim().is_empty() || !valid_text(&artist) {
+                return None;
+            }
+            let kind = deezer_kind(item.record_type.as_deref(), item.nb_tracks);
+            if kind == ReleaseKind::Single && item.nb_tracks.is_none_or(|c| c <= 1) {
+                return None;
+            }
+            let reference = ReleaseRef::new(Provider::Deezer, item.id.to_string())?;
+            let artwork = [item.cover_xl, item.cover_big, item.cover_medium]
+                .into_iter()
+                .find_map(safe_image);
+            Some(CatalogSearchResult::Album {
+                release: ReleaseSummary {
+                    reference,
+                    alternates: Vec::new(),
+                    title: name.to_owned(),
+                    kind,
+                    date: None,
+                    artwork,
+                },
+                artist,
+                track_count: item.nb_tracks.filter(|&c| c > 0),
+            })
+        })
+        .collect())
+}
+
+async fn deezer_release(client: &Client, reference: &ReleaseRef) -> LibraryResult<Option<Release>> {
+    let album: DeezerAlbumFull = json(
+        client
+            .get(format!("https://api.deezer.com/album/{}", reference.id))
+            .send()
+            .await?,
+    )
+    .await?;
+    let album_artist = album
+        .artist
+        .map(|a| a.name.trim().to_owned())
+        .unwrap_or_default();
+    let tracks: Vec<_> = album
+        .tracks
+        .map(|t| t.data)
+        .unwrap_or_default()
+        .into_iter()
+        .enumerate()
+        .filter(|(_, track)| !track.title.trim().is_empty())
+        .map(|(idx, track)| {
+            let artist = track
+                .artist
+                .map(|a| a.name.trim().to_owned())
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| album_artist.clone());
+            ReleaseTrack {
+                title: track.title.trim().to_owned(),
+                artist,
+                disc: track.disk_number.or(Some(1)),
+                position: track.track_position.or(Some(idx as u32 + 1)),
+                duration_ms: track.duration.filter(|&d| d > 0).map(|d| d * 1000),
+            }
+        })
+        .collect();
+    if tracks.is_empty() {
+        return Ok(None);
+    }
+    let artwork = [album.cover_xl, album.cover_big, album.cover_medium]
+        .into_iter()
+        .find_map(safe_image);
+    let genres = album
+        .genres
+        .map(|g| {
+            g.data
+                .into_iter()
+                .map(|item| item.name.trim().to_owned())
+                .filter(|name| !name.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let complete = album.nb_tracks.is_none_or(|count| count <= tracks.len());
+    Ok(Some(Release {
+        title: release_title(&album.title).0.to_owned(),
+        artist: album_artist,
+        date: date(album.release_date),
+        artwork,
+        genres,
+        tracks,
+        complete,
+    }))
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -492,7 +687,94 @@ pub(crate) enum CatalogSearchResult {
         #[serde(flatten)]
         release: ReleaseSummary,
         artist: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[serde(rename = "trackCount")]
+        track_count: Option<usize>,
     },
+}
+
+fn push_apple_albums(
+    items: Vec<AppleItem>,
+    seen: &mut HashSet<u64>,
+    out: &mut Vec<CatalogSearchResult>,
+) {
+    for item in items {
+        if item.wrapper_type != "collection" || !valid_text(&item.collection_name) {
+            continue;
+        }
+        let Some(id) = item.collection_id else {
+            continue;
+        };
+        if !seen.insert(id) {
+            continue;
+        }
+        let artist = item.artist_name.clone();
+        let track_count = item.track_count.filter(|&c| c > 0);
+        if let Some(release) = item
+            .summary()
+            .filter(|release| matches!(release.kind, ReleaseKind::Album | ReleaseKind::Ep))
+        {
+            out.push(CatalogSearchResult::Album {
+                release,
+                artist,
+                track_count,
+            });
+        }
+    }
+}
+
+fn merge_album_search_results(
+    deezer: Vec<CatalogSearchResult>,
+    apple: Vec<CatalogSearchResult>,
+) -> Vec<CatalogSearchResult> {
+    let mut merged = Vec::new();
+    for item in deezer.into_iter().chain(apple) {
+        let CatalogSearchResult::Album {
+            release,
+            artist,
+            track_count,
+        } = item
+        else {
+            continue;
+        };
+        let key = (normalized(&artist), release_key(&release.title));
+        if let Some(CatalogSearchResult::Album {
+            release: existing,
+            track_count: existing_count,
+            ..
+        }) = merged.iter_mut().find(|candidate| {
+            matches!(
+                candidate,
+                CatalogSearchResult::Album {
+                    release: r,
+                    artist: a,
+                    ..
+                } if (normalized(a), release_key(&r.title)) == key
+            )
+        }) {
+            if !existing.alternates.contains(&release.reference)
+                && existing.reference != release.reference
+            {
+                existing.alternates.push(release.reference);
+            }
+            if existing.date.is_none() {
+                existing.date = release.date;
+            }
+            if existing.artwork.is_none() {
+                existing.artwork = release.artwork;
+            }
+            if existing_count.is_none() {
+                *existing_count = track_count;
+            }
+        } else {
+            merged.push(CatalogSearchResult::Album {
+                release,
+                artist,
+                track_count,
+            });
+        }
+    }
+    merged
 }
 
 #[tauri::command]
@@ -504,52 +786,96 @@ pub(crate) async fn library_search_catalog(
     if !valid_text(query) || query.chars().count() < 2 {
         return Ok(Vec::new());
     }
-    let entity = match category {
-        SearchCategory::Artists => "musicArtist",
-        SearchCategory::Albums => "album",
-    };
     let client = client(false).map_err(|error| user_error(error.into()))?;
-    let found: AppleResults = itunes(
-        &client,
-        "search",
-        &[
-            ("term", query),
-            ("media", "music"),
-            ("entity", entity),
-            ("limit", "24"),
-        ],
-    )
-    .await
-    .map_err(user_error)?;
-    let mut seen = HashSet::new();
-    Ok(found
-        .results
-        .into_iter()
-        .filter_map(|item| match category {
-            SearchCategory::Artists
-                if item.wrapper_type == "artist" && valid_text(&item.artist_name) =>
-            {
-                let id = item.artist_id?;
-                seen.insert(id).then_some(CatalogSearchResult::Artist {
-                    id,
-                    name: item.artist_name,
-                    genre: item.primary_genre_name,
+    match category {
+        SearchCategory::Artists => {
+            let found: AppleResults = itunes(
+                &client,
+                "search",
+                &[
+                    ("term", query),
+                    ("media", "music"),
+                    ("entity", "musicArtist"),
+                    ("limit", "24"),
+                ],
+            )
+            .await
+            .map_err(user_error)?;
+            let mut seen = HashSet::new();
+            Ok(found
+                .results
+                .into_iter()
+                .filter_map(|item| {
+                    if item.wrapper_type == "artist" && valid_text(&item.artist_name) {
+                        let id = item.artist_id?;
+                        seen.insert(id).then_some(CatalogSearchResult::Artist {
+                            id,
+                            name: item.artist_name,
+                            genre: item.primary_genre_name,
+                        })
+                    } else {
+                        None
+                    }
                 })
-            }
-            SearchCategory::Albums
-                if item.wrapper_type == "collection" && valid_text(&item.collection_name) =>
-            {
-                if !seen.insert(item.collection_id?) {
-                    return None;
+                .collect())
+        }
+        SearchCategory::Albums => {
+            let apple_fut = async {
+                let mut seen = HashSet::new();
+                let mut results = Vec::new();
+                let mut had_success = false;
+                if let Ok(found) = itunes::<AppleResults>(
+                    &client,
+                    "search",
+                    &[
+                        ("term", query),
+                        ("media", "music"),
+                        ("entity", "album"),
+                        ("limit", "20"),
+                    ],
+                )
+                .await
+                {
+                    had_success = true;
+                    push_apple_albums(found.results, &mut seen, &mut results);
                 }
-                let artist = item.artist_name.clone();
-                item.summary()
-                    .filter(|release| release.kind == ReleaseKind::Album)
-                    .map(|release| CatalogSearchResult::Album { release, artist })
+                if results.len() < 6 {
+                    if let Ok(ru) = itunes::<AppleResults>(
+                        &client,
+                        "search",
+                        &[
+                            ("term", query),
+                            ("country", "RU"),
+                            ("media", "music"),
+                            ("entity", "album"),
+                            ("limit", "20"),
+                        ],
+                    )
+                    .await
+                    {
+                        had_success = true;
+                        push_apple_albums(ru.results, &mut seen, &mut results);
+                    }
+                }
+                had_success.then_some(results)
+            };
+            let deezer_fut = deezer_album_search(&client, query);
+            let (deezer_res, apple_res) = tokio::join!(deezer_fut, apple_fut);
+            let deezer_ok = deezer_res.is_ok();
+            let apple_ok = apple_res.is_some();
+            if !deezer_ok && !apple_ok {
+                return Err(user_error(
+                    deezer_res
+                        .err()
+                        .unwrap_or_else(|| "Не удалось выполнить поиск альбомов".into()),
+                ));
             }
-            _ => None,
-        })
-        .collect())
+            Ok(merge_album_search_results(
+                deezer_res.unwrap_or_default(),
+                apple_res.unwrap_or_default(),
+            ))
+        }
+    }
 }
 
 struct AppleArtist {
@@ -1316,13 +1642,20 @@ async fn ommr_release(
     }))
 }
 
-async fn apple_release(client: &Client, reference: &ReleaseRef) -> LibraryResult<Option<Release>> {
-    let response: AppleResults = itunes(
-        client,
-        "lookup",
-        &[("id", &reference.id), ("entity", "song"), ("limit", "200")],
-    )
-    .await?;
+async fn apple_release_in_country(
+    client: &Client,
+    reference: &ReleaseRef,
+    country: Option<&str>,
+) -> LibraryResult<Option<Release>> {
+    let mut query = vec![
+        ("id", reference.id.as_str()),
+        ("entity", "song"),
+        ("limit", "200"),
+    ];
+    if let Some(code) = country {
+        query.push(("country", code));
+    }
+    let response: AppleResults = itunes(client, "lookup", &query).await?;
     let Some(id) = reference.id.parse::<u64>().ok() else {
         return Ok(None);
     };
@@ -1353,11 +1686,18 @@ async fn apple_release(client: &Client, reference: &ReleaseRef) -> LibraryResult
         title: release_title(&album.collection_name).0.to_owned(),
         artist: album.artist_name,
         date: date(album.release_date),
-        artwork: safe_image(album.artwork_url100),
+        artwork: upgrade_apple_artwork(album.artwork_url100),
         genres: album.primary_genre_name.into_iter().collect(),
         complete: album.track_count.is_some_and(|count| count <= tracks.len()),
         tracks,
     }))
+}
+
+async fn apple_release(client: &Client, reference: &ReleaseRef) -> LibraryResult<Option<Release>> {
+    if let Some(release) = apple_release_in_country(client, reference, None).await? {
+        return Ok(Some(release));
+    }
+    apple_release_in_country(client, reference, Some("RU")).await
 }
 
 #[derive(Deserialize)]
@@ -2128,6 +2468,7 @@ async fn release_by_ref(
     }
     let result = match reference.provider {
         Provider::Itunes => apple_release(&client(false)?, reference).await?,
+        Provider::Deezer => deezer_release(&client(false)?, reference).await?,
         Provider::MusicBrainz => brainz_release(&client(false)?, reference).await?,
         _ => match ommr_endpoint(app, config).await? {
             Some(base) => {
@@ -2147,7 +2488,7 @@ async fn release_by_ref(
 }
 
 fn release_cache_key(reference: &ReleaseRef, config: &str) -> LibraryResult<String> {
-    let key = ("release-details", 2, reference, config);
+    let key = ("release-details", 3, reference, config);
     Ok(serde_json::to_string(&key)?)
 }
 
@@ -2752,6 +3093,61 @@ mod tests {
             .unwrap();
         assert!(cached.complete);
         assert_eq!(cached.tracks[0].position, Some(2));
+    }
+
+    #[test]
+    fn deduplicates_deezer_and_apple_album_search_results() {
+        let deezer = vec![CatalogSearchResult::Album {
+            release: ReleaseSummary {
+                reference: ReleaseRef::new(Provider::Deezer, "137272602".into()).unwrap(),
+                alternates: Vec::new(),
+                title: "After Hours".into(),
+                kind: ReleaseKind::Album,
+                date: None,
+                artwork: Some("https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg".into()),
+            },
+            artist: "The Weeknd".into(),
+            track_count: Some(14),
+        }];
+        let apple = vec![
+            CatalogSearchResult::Album {
+                release: ReleaseSummary {
+                    reference: ReleaseRef::new(Provider::Itunes, "1499378108".into()).unwrap(),
+                    alternates: Vec::new(),
+                    title: "After Hours".into(),
+                    kind: ReleaseKind::Album,
+                    date: Some("2020-03-20".into()),
+                    artwork: None,
+                },
+                artist: "The Weeknd".into(),
+                track_count: Some(14),
+            },
+            CatalogSearchResult::Album {
+                release: ReleaseSummary {
+                    reference: ReleaseRef::new(Provider::Itunes, "9999".into()).unwrap(),
+                    alternates: Vec::new(),
+                    title: "Starboy".into(),
+                    kind: ReleaseKind::Album,
+                    date: Some("2016-11-25".into()),
+                    artwork: None,
+                },
+                artist: "The Weeknd".into(),
+                track_count: Some(18),
+            },
+        ];
+        let merged = merge_album_search_results(deezer, apple);
+        assert_eq!(merged.len(), 2);
+        let CatalogSearchResult::Album {
+            release,
+            track_count,
+            ..
+        } = &merged[0]
+        else {
+            panic!("expected album result");
+        };
+        assert_eq!(release.date.as_deref(), Some("2020-03-20"));
+        assert_eq!(release.alternates.len(), 1);
+        assert_eq!(*track_count, Some(14));
     }
 
     #[tokio::test]
