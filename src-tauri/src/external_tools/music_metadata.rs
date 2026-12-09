@@ -8,30 +8,82 @@ pub(crate) fn split_credits(value: &str) -> impl Iterator<Item = &str> {
 }
 
 fn is_video_label(value: &str) -> bool {
-    matches!(
-        value.trim().to_lowercase().as_str(),
-        "official music video"
-            | "official video"
-            | "official audio"
-            | "official lyric video"
-            | "official lyrics video"
-            | "official visualizer"
-            | "official hd video"
-            | "music video"
-            | "lyric video"
-            | "lyrics video"
-            | "lyrics"
-            | "lyric"
-            | "visualizer"
-            | "audio"
-            | "4k remaster"
-            | "4k"
-            | "hd"
-            | "hq"
-            | "официальный клип"
-            | "официальное видео"
-            | "официальное аудио"
-    )
+    let lower = value.trim().to_lowercase();
+    let trimmed_year = lower
+        .rsplit_once(' ')
+        .and_then(|(head, tail)| {
+            (tail.len() == 4 && tail.bytes().all(|b| b.is_ascii_digit())).then_some(head.trim_end())
+        })
+        .unwrap_or(lower.as_str());
+    lower.starts_with("prod.")
+        || lower.starts_with("prod by")
+        || lower.starts_with("produced by")
+        || matches!(
+            trimmed_year,
+            "official music video"
+                | "official video"
+                | "official audio"
+                | "official lyric video"
+                | "official lyrics video"
+                | "official visualizer"
+                | "official hd video"
+                | "official 4k video"
+                | "official 4k music video"
+                | "official mood video"
+                | "mood video"
+                | "music video"
+                | "lyric video"
+                | "lyrics video"
+                | "lyrics"
+                | "lyric"
+                | "visualizer"
+                | "audio"
+                | "audio version"
+                | "full audio"
+                | "full video"
+                | "video"
+                | "4k remaster"
+                | "4k"
+                | "hd"
+                | "hq"
+                | "explicit"
+                | "clean"
+                | "snippet"
+                | "официальный клип"
+                | "официальное видео"
+                | "официальное аудио"
+                | "клип"
+                | "премьера клипа"
+                | "премьера трека"
+                | "премьера"
+                | "сниппет"
+                | "текст песни"
+                | "словами"
+        )
+}
+
+pub(crate) fn strip_video_labels(title: &str) -> (&str, bool) {
+    let mut title = title.trim();
+    let mut removed = false;
+    loop {
+        let label = title
+            .strip_suffix(')')
+            .and_then(|text| text.rsplit_once('('))
+            .or_else(|| {
+                title
+                    .strip_suffix(']')
+                    .and_then(|text| text.rsplit_once('['))
+            })
+            .or_else(|| title.rsplit_once(" | "));
+        let Some((name, _)) =
+            label.filter(|(name, label)| !name.trim().is_empty() && is_video_label(label))
+        else {
+            break;
+        };
+        title = name.trim_end();
+        removed = true;
+    }
+    (title, removed)
 }
 
 pub(crate) fn has_clip_label(title: &str) -> bool {
@@ -57,26 +109,7 @@ pub(crate) fn has_clip_label(title: &str) -> bool {
 }
 
 pub(crate) fn normalize(title: &str, artists: &mut Vec<String>) -> String {
-    let mut title = title.trim();
-    let mut video_label = false;
-    loop {
-        let label = title
-            .strip_suffix(')')
-            .and_then(|text| text.rsplit_once('('))
-            .or_else(|| {
-                title
-                    .strip_suffix(']')
-                    .and_then(|text| text.rsplit_once('['))
-            })
-            .or_else(|| title.rsplit_once(" | "));
-        let Some((name, _)) =
-            label.filter(|(name, label)| !name.trim().is_empty() && is_video_label(label))
-        else {
-            break;
-        };
-        title = name.trim_end();
-        video_label = true;
-    }
+    let (mut title, video_label) = strip_video_labels(title);
 
     if let Some((prefix, name)) = [" - ", " — ", " – "]
         .into_iter()

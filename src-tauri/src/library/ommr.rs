@@ -30,6 +30,18 @@ const PAGE_SIZE: i64 = 48;
 const REQUEST_INTERVAL: Duration = Duration::from_millis(1200);
 static DEEZER_NEXT: Mutex<Option<Instant>> = Mutex::const_new(None);
 
+#[derive(Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EnrichTrackResult {
+    pub updated: bool,
+    pub wrote_file: bool,
+    pub permission_denied: bool,
+    pub write_error: Option<String>,
+    pub search_error: Option<String>,
+    pub searched_query: Option<String>,
+    pub path: Option<String>,
+}
+
 #[derive(Default)]
 pub(super) struct Worker {
     revision: AtomicU64,
@@ -43,6 +55,7 @@ impl Worker {
         database: PathBuf,
         writer: Arc<Mutex<()>>,
         config: Configuration,
+        force: bool,
     ) {
         let revision = self.revision.fetch_add(1, Ordering::Relaxed) + 1;
         let enabled = config.primary != MetadataSource::Off;
@@ -70,7 +83,7 @@ impl Worker {
                 }
                 let _ = app.emit("library:metadata-log", ());
                 let result = worker
-                    .enrich(&app, &database, &writer, revision, &resolver, None)
+                    .enrich(&app, &database, &writer, revision, &resolver, None, force)
                     .await;
                 let current = || worker.revision.load(Ordering::Relaxed) == revision;
                 {
@@ -101,26 +114,30 @@ impl Worker {
         });
     }
 
-    pub(super) async fn enrich_download(
+    pub(super) async fn enrich_track(
         &self,
         app: &AppHandle,
         database: &Path,
         writer: &Mutex<()>,
         config: Configuration,
         id: i64,
-    ) -> LibraryResult<bool> {
+        force: bool,
+    ) -> LibraryResult<EnrichTrackResult> {
+        if config.primary == MetadataSource::Off {
+            return Ok(EnrichTrackResult::default());
+        }
         let resolver = Sources::configured(app, config).await?;
         if resolver.order.is_empty() {
-            return Ok(false);
+            return Ok(EnrichTrackResult::default());
         }
         let revision = self.revision.load(Ordering::Relaxed);
-        let updated = self
-            .enrich(app, database, writer, revision, &resolver, Some(id))
+        let outcome = self
+            .enrich(app, database, writer, revision, &resolver, Some(id), force)
             .await?;
-        if updated {
+        if outcome.updated {
             let _ = app.emit("library:metadata", ());
         }
-        Ok(updated)
+        Ok(outcome)
     }
 
     async fn enrich(
@@ -131,14 +148,16 @@ impl Worker {
         revision: u64,
         resolver: &Sources,
         download: Option<i64>,
-    ) -> LibraryResult<bool> {
+        force: bool,
+    ) -> LibraryResult<EnrichTrackResult> {
         let current = || download.is_some() || self.revision.load(Ordering::Relaxed) == revision;
         let mut cursor = 0;
         let mut consecutive_errors = 0;
         let mut last_update = Instant::now();
         let mut changed = Vec::new();
         let mut statuses = Vec::new();
-        let mut updated_any = false;
+        let mut outcome = EnrichTrackResult::default();
+        let mut permission_notified = false;
         while current() {
             let rows = read_page(database, cursor, download)?;
             if rows.is_empty() {
@@ -147,7 +166,10 @@ impl Worker {
             for (id, path, original, source_video_id, downloaded_cover) in rows {
                 cursor = id;
                 if !current() {
-                    return Ok(updated_any);
+                    return Ok(outcome);
+                }
+                if outcome.path.is_none() && download.is_some() {
+                    outcome.path = Some(path.clone());
                 }
                 let mut tags: Tags = serde_json::from_str(&original)?;
                 let mut artwork = tags.cover_url.clone();
@@ -155,7 +177,8 @@ impl Worker {
                 let mut attempts = Vec::new();
                 let status = if !track_path.is_file() {
                     "unavailable"
-                } else if !tags.missing_catalog_fields()
+                } else if !force
+                    && !tags.missing_catalog_fields()
                     && (tags.cover_url.is_some()
                         || downloaded_cover
                         || cover::extract_cover(track_path).is_some())
@@ -163,6 +186,18 @@ impl Worker {
                     "unchanged"
                 } else {
                     let input = Lookup::new(&tags, track_path, source_video_id.as_deref());
+                    if download.is_some() && outcome.searched_query.is_none() {
+                        let query = if input.artist.is_empty() {
+                            input.title.clone()
+                        } else if input.title.is_empty() {
+                            input.artist.clone()
+                        } else {
+                            format!("{} — {}", input.artist, input.title)
+                        };
+                        if !query.is_empty() {
+                            outcome.searched_query = Some(query);
+                        }
+                    }
                     if input.reference.is_none()
                         && (input.title.is_empty()
                             || [&input.title, &input.artist, &input.album]
@@ -188,7 +223,7 @@ impl Worker {
                         let mut last_error = None;
                         for &source in &resolver.order {
                             if !current() {
-                                return Ok(updated_any);
+                                return Ok(outcome);
                             }
                             if !resolver.enabled(app, source) || !resolver.supports(source, &input)
                             {
@@ -204,9 +239,9 @@ impl Worker {
                                 _ => self.next_request.lock().await,
                             };
                             if !current() {
-                                return Ok(updated_any);
+                                return Ok(outcome);
                             }
-                            let cache = cached(&connect(database)?, &key, now)?;
+                            let cache = cached(&connect(database)?, &key, now, download.is_some() || force)?;
                             let used_cache = cache.is_some();
                             let result = if let Some(track) = cache {
                                 Ok(track)
@@ -214,7 +249,7 @@ impl Worker {
                                 if download.is_none() {
                                     let _writer = writer.lock().await;
                                     if !current() {
-                                        return Ok(updated_any);
+                                        return Ok(outcome);
                                     }
                                     let pending = attempts
                                         .iter()
@@ -233,7 +268,7 @@ impl Worker {
                                     .resolve(app, source, &input, &mut next, &current)
                                     .await;
                                 if !current() {
-                                    return Ok(updated_any);
+                                    return Ok(outcome);
                                 }
                                 if !resolver.enabled(app, source) {
                                     attempts.push(Attempt::new(
@@ -247,7 +282,7 @@ impl Worker {
                                 if let Ok(track) = &result {
                                     let _writer = writer.lock().await;
                                     if !current() {
-                                        return Ok(updated_any);
+                                        return Ok(outcome);
                                     }
                                     connect(database)?.execute(
                                         "INSERT OR REPLACE INTO resolver_cache VALUES (?1, ?2, ?3)",
@@ -259,15 +294,47 @@ impl Worker {
                             drop(next);
                             match result {
                                 Ok(Some(track)) => {
+                                    if found
+                                        && (!providers::artists_agree(&track, &tags.artists)
+                                            || !providers::titles_agree(&track, &tags.name))
+                                    {
+                                        attempts.push(Attempt::new(
+                                            source,
+                                            "mismatch",
+                                            used_cache,
+                                            track.catalogs.clone(),
+                                        ));
+                                        continue;
+                                    }
                                     attempts.push(Attempt::new(
                                         source,
                                         "found",
                                         used_cache,
                                         track.catalogs.clone(),
                                     ));
-                                    let overwrite_identity = source_video_id.is_some() && !found;
+                                    let no_real_artists =
+                                        tags.artists.iter().all(|a| is_placeholder_artist(a));
+                                    let overwrite_identity = !found
+                                        && (source_video_id.is_some()
+                                            || tags.fallback_title
+                                            || no_real_artists);
                                     found = true;
-                                    track.apply(&mut tags, &mut date_origin, overwrite_identity);
+                                    let replace_name = overwrite_identity
+                                        || split_title_artist(strip_lookup_noise(&tags.name))
+                                            .is_some_and(|(p, _)| {
+                                                no_real_artists
+                                                    || expand_artist_credits(p).iter().any(|c| {
+                                                        tags.artists
+                                                            .iter()
+                                                            .any(|a| a.eq_ignore_ascii_case(c))
+                                                    })
+                                            });
+                                    track.apply_with_options(
+                                        &mut tags,
+                                        &mut date_origin,
+                                        overwrite_identity,
+                                        replace_name,
+                                    );
                                     if download.is_some()
                                         && tags.album.is_some()
                                         && !tags.artists.is_empty()
@@ -313,8 +380,18 @@ impl Worker {
                             super::edits::apply(&connect(database)?, &path, &mut tags)?;
                             artwork.clone_from(&tags.cover_url);
                             let metadata = serde_json::to_string(&tags)?;
-                            if metadata != original || download.is_some() {
-                                changed.push((id, path, original, metadata, tags));
+                            let needs_file_cover = force
+                                && tags.cover_url.is_some()
+                                && cover::extract_cover(track_path).is_none();
+                            if metadata != original || download.is_some() || needs_file_cover {
+                                changed.push((
+                                    id,
+                                    path,
+                                    original,
+                                    metadata,
+                                    tags,
+                                    true,
+                                ));
                                 "updated"
                             } else {
                                 "unchanged"
@@ -322,6 +399,9 @@ impl Worker {
                         } else if let Some(error) = last_error {
                             consecutive_errors += 1;
                             eprintln!("Metadata track {id}: {error}");
+                            if download.is_some() {
+                                outcome.search_error = Some(error.to_string());
+                            }
                             "error"
                         } else {
                             consecutive_errors = 0;
@@ -339,8 +419,7 @@ impl Worker {
                     || last_update.elapsed() >= Duration::from_secs(5)
                     || consecutive_errors >= 3
                 {
-                    updated_any |= !changed.is_empty();
-                    publish(
+                    let batch = publish(
                         app,
                         database,
                         writer,
@@ -350,6 +429,16 @@ impl Worker {
                         download.is_some(),
                     )
                     .await?;
+                    outcome.updated |= batch.updated;
+                    outcome.wrote_file |= batch.wrote_file;
+                    outcome.permission_denied |= batch.permission_denied;
+                    if batch.write_error.is_some() {
+                        outcome.write_error = batch.write_error;
+                    }
+                    if download.is_none() && outcome.permission_denied && !permission_notified {
+                        permission_notified = true;
+                        let _ = app.emit("library:metadata-permission-denied", ());
+                    }
                     last_update = Instant::now();
                 }
                 if consecutive_errors >= 3 {
@@ -360,8 +449,7 @@ impl Worker {
                 break;
             }
         }
-        updated_any |= !changed.is_empty();
-        publish(
+        let batch = publish(
             app,
             database,
             writer,
@@ -371,7 +459,16 @@ impl Worker {
             download.is_some(),
         )
         .await?;
-        Ok(updated_any)
+        outcome.updated |= batch.updated;
+        outcome.wrote_file |= batch.wrote_file;
+        outcome.permission_denied |= batch.permission_denied;
+        if batch.write_error.is_some() {
+            outcome.write_error = batch.write_error;
+        }
+        if download.is_none() && outcome.permission_denied && !permission_notified {
+            let _ = app.emit("library:metadata-permission-denied", ());
+        }
+        Ok(outcome)
     }
 }
 
@@ -396,7 +493,7 @@ async fn configured_resolver(
 }
 
 type CatalogRow = (i64, String, String, Option<String>, bool);
-type ResolvedRow = (i64, String, String, String, Tags);
+type ResolvedRow = (i64, String, String, String, Tags, bool);
 
 fn read_page(
     database: &Path,
@@ -408,7 +505,7 @@ fn read_page(
         "SELECT t.id, t.path, t.metadata, y.video_id, y.cover IS NOT NULL FROM track t
          LEFT JOIN external_download y ON y.track_id=t.id
          WHERE t.id>?1 AND EXISTS (SELECT 1 FROM source WHERE track_id=t.id)
-           AND (?3 IS NULL OR (t.id=?3 AND y.video_id IS NOT NULL))
+           AND (?3 IS NULL OR t.id=?3)
          ORDER BY t.id LIMIT ?2",
     )?;
     let rows = statement.query_map(params![cursor, PAGE_SIZE, download], |row| {
@@ -423,12 +520,18 @@ fn read_page(
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-fn cached(db: &Connection, key: &str, now: i64) -> LibraryResult<Option<Option<Track>>> {
+fn cached(
+    db: &Connection,
+    key: &str,
+    now: i64,
+    ignore_null: bool,
+) -> LibraryResult<Option<Option<Track>>> {
     let response: Option<String> = db
         .query_row(
             "SELECT response FROM resolver_cache WHERE query=?1
+         AND (?3 = 0 OR response <> 'null')
          AND checked >= ?2 - CASE WHEN response='null' THEN 86400 ELSE 2592000 END",
-            params![key, now],
+            params![key, now, i64::from(ignore_null)],
             |row| row.get(0),
         )
         .optional()?;
@@ -442,19 +545,29 @@ async fn publish(
     current: &(impl Fn() -> bool + Sync),
     rows: Vec<ResolvedRow>,
     statuses: Vec<(i64, &'static str, Vec<Attempt>)>,
-    write_to_file: bool,
-) -> LibraryResult<()> {
+    rebuild_versions: bool,
+) -> LibraryResult<EnrichTrackResult> {
     if rows.is_empty() && statuses.is_empty() {
-        return Ok(());
+        return Ok(EnrichTrackResult::default());
     }
     let _writer = writer.lock().await;
     if !current() {
-        return Ok(());
+        return Ok(EnrichTrackResult::default());
     }
     let mut db = connect(database)?;
     let mut file_stamps = std::collections::HashMap::new();
-    if write_to_file {
-        for (id, path, _, _, tags) in &rows {
+    let mut outcome = EnrichTrackResult {
+        updated: !rows.is_empty(),
+        ..EnrichTrackResult::default()
+    };
+    if rebuild_versions || rows.iter().any(|(_, _, _, _, _, write_row)| *write_row) {
+        for (id, path, _, _, tags, write_row) in &rows {
+            if !rebuild_versions && !*write_row {
+                continue;
+            }
+            if outcome.path.is_none() {
+                outcome.path = Some(path.clone());
+            }
             let resolved_cover = tags.cover_url.as_deref().and_then(|url| {
                 db.query_row(
                     "SELECT bytes FROM resolver_artwork WHERE url=?1",
@@ -476,13 +589,22 @@ async fn publish(
                 .flatten()
                 .flatten()
             });
-            if let Some(stat) = super::write_tags_and_stat(
+            match super::write_tags_and_stat(
                 Path::new(path),
                 tags,
                 cover_bytes.as_deref(),
                 resolved_cover.is_some(),
             ) {
-                file_stamps.insert(*id, stat);
+                Ok(stat) => {
+                    outcome.wrote_file = true;
+                    file_stamps.insert(*id, stat);
+                }
+                Err(error) => {
+                    if error.is_permission_denied() {
+                        outcome.permission_denied = true;
+                    }
+                    outcome.write_error = Some(error.message().to_owned());
+                }
             }
         }
     }
@@ -492,7 +614,7 @@ async fn publish(
     }
     let mut updated = false;
     let mut updated_paths = Vec::new();
-    for (id, path, original, metadata, tags) in rows {
+    for (id, path, original, metadata, tags, _) in rows {
         let changed = if let Some((stamp, size)) = file_stamps.get(&id) {
             tx.execute(
                 "UPDATE track SET metadata=?2, stamp=?4, size=?5 WHERE id=?1 AND metadata=?3
@@ -513,7 +635,7 @@ async fn publish(
         }
     }
     if updated {
-        if write_to_file {
+        if rebuild_versions {
             super::versions::rebuild(&tx)?;
         }
         tx.execute("UPDATE catalog_state SET revision=revision+1", [])?;
@@ -533,7 +655,8 @@ async fn publish(
     if updated {
         let _ = app.emit("library:metadata", ());
     }
-    Ok(())
+    outcome.updated |= updated;
+    Ok(outcome)
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -569,63 +692,14 @@ struct Lookup {
     artist: String,
     #[serde(skip)]
     artists: Vec<String>,
+    artist_is_channel: bool,
     album: String,
     reference: Option<(&'static str, String)>,
     duration: Option<f64>,
 }
 
-fn strip_lookup_noise(mut value: &str) -> &str {
-    value = value.trim();
-    loop {
-        let label = value
-            .strip_suffix(')')
-            .and_then(|text| text.rsplit_once('('))
-            .or_else(|| value.strip_suffix(']').and_then(|text| text.rsplit_once('[')))
-            .or_else(|| value.rsplit_once(" | "));
-        let Some((head, tag)) = label else {
-            break;
-        };
-        let lower = tag.trim().to_lowercase();
-        let is_noise = lower.starts_with("prod.")
-            || lower.starts_with("prod by")
-            || lower.starts_with("produced by")
-            || matches!(
-                lower.as_str(),
-                "official music video"
-                    | "official video"
-                    | "official audio"
-                    | "official lyric video"
-                    | "official lyrics video"
-                    | "official visualizer"
-                    | "official hd video"
-                    | "music video"
-                    | "lyric video"
-                    | "lyrics video"
-                    | "lyrics"
-                    | "lyric"
-                    | "visualizer"
-                    | "audio"
-                    | "video"
-                    | "4k remaster"
-                    | "4k"
-                    | "hd"
-                    | "hq"
-                    | "explicit"
-                    | "clean"
-                    | "snippet"
-                    | "официальный клип"
-                    | "официальное видео"
-                    | "официальное аудио"
-                    | "клип"
-                    | "премьера"
-                    | "сниппет"
-            );
-        if head.trim().is_empty() || !is_noise {
-            break;
-        }
-        value = head.trim_end();
-    }
-    value
+fn strip_lookup_noise(value: &str) -> &str {
+    crate::external_tools::music_metadata::strip_video_labels(value).0
 }
 
 fn split_title_artist(value: &str) -> Option<(&str, &str)> {
@@ -640,6 +714,55 @@ fn split_title_artist(value: &str) -> Option<(&str, &str)> {
         })
 }
 
+fn is_placeholder_artist(value: &str) -> bool {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let lower_uni = trimmed.to_lowercase();
+    matches!(
+        lower_uni.as_str(),
+        "unknown"
+            | "unknown artist"
+            | "artist"
+            | "various"
+            | "various artists"
+            | "неизвестен"
+            | "неизвестный"
+            | "неизвестный исполнитель"
+            | "без исполнителя"
+    ) || lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.contains("vk.com")
+        || lower.contains("t.me/")
+        || lower == "t.me"
+        || lower.contains("youtube.com")
+        || lower.contains("youtu.be")
+        || lower.contains("soundcloud.com")
+        || trimmed.starts_with('@')
+}
+
+fn expand_artist_credits(raw: &str) -> Vec<String> {
+    if is_placeholder_artist(raw) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for segment in raw.split(['&', '/']) {
+        for credit in crate::external_tools::music_metadata::split_credits(segment) {
+            let trimmed = credit.trim();
+            if !is_placeholder_artist(trimmed)
+                && !out
+                    .iter()
+                    .any(|existing: &String| existing.eq_ignore_ascii_case(trimmed))
+            {
+                out.push(trimmed.to_owned());
+            }
+        }
+    }
+    out
+}
+
 impl Lookup {
     fn new(tags: &Tags, path: &Path, source_video_id: Option<&str>) -> Self {
         let filename = path
@@ -648,24 +771,36 @@ impl Lookup {
             .unwrap_or("");
         let guessed_file = split_title_artist(strip_lookup_noise(filename));
         let clean_name = strip_lookup_noise(&tags.name);
+        let mut artists = Vec::new();
+        for entry in &tags.artists {
+            for credit in expand_artist_credits(entry) {
+                if artists.len() < 12
+                    && !artists
+                        .iter()
+                        .any(|existing: &String| existing.eq_ignore_ascii_case(&credit))
+                {
+                    artists.push(credit);
+                }
+            }
+        }
+        let had_placeholder_artists = !tags.artists.is_empty() && artists.is_empty();
+        let name_split = split_title_artist(clean_name);
+        let split_matches_artist = name_split.is_some_and(|(prefix, _)| {
+            expand_artist_credits(prefix).iter().any(|p| {
+                artists
+                    .iter()
+                    .any(|existing| existing.eq_ignore_ascii_case(p))
+            })
+        });
         let guessed_name = (source_video_id.is_some()
             || tags.fallback_title
-            || tags.artists.is_empty()
-            || tags.name == filename)
-            .then(|| split_title_artist(clean_name))
+            || artists.is_empty()
+            || tags.name == filename
+            || split_matches_artist)
+            .then_some(name_split)
             .flatten();
-        let mut artists = tags
-            .artists
-            .iter()
-            .map(|name| name.trim())
-            .filter(|name| !name.is_empty())
-            .take(12)
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
         let artist = if let Some((parsed_artist, _)) = guessed_name {
-            let parsed = crate::external_tools::music_metadata::split_credits(parsed_artist)
-                .map(str::to_owned)
-                .collect::<Vec<_>>();
+            let parsed = expand_artist_credits(parsed_artist);
             let lead = parsed
                 .first()
                 .map(String::as_str)
@@ -681,22 +816,33 @@ impl Lookup {
             }
             lead
         } else {
-            let existing = tags
-                .artists
-                .iter()
-                .find(|name| !name.trim().is_empty())
+            let existing = artists
+                .first()
                 .map(String::as_str)
                 .or_else(|| {
                     tags.album_artist
                         .as_deref()
-                        .filter(|name| !name.trim().is_empty())
+                        .map(str::trim)
+                        .filter(|name| !is_placeholder_artist(name))
                 })
-                .or_else(|| guessed_file.map(|(artist, _)| artist))
-                .unwrap_or("");
-            if artists.is_empty() && !existing.trim().is_empty() {
-                artists.push(existing.trim().to_owned());
+                .or_else(|| {
+                    guessed_file
+                        .map(|(artist, _)| artist.trim())
+                        .filter(|name| !is_placeholder_artist(name))
+                })
+                .unwrap_or("")
+                .to_owned();
+            if artists.is_empty() && !existing.is_empty() {
+                for credit in expand_artist_credits(&existing) {
+                    if !artists
+                        .iter()
+                        .any(|a| a.eq_ignore_ascii_case(&credit))
+                    {
+                        artists.push(credit);
+                    }
+                }
             }
-            existing.trim().to_owned()
+            existing
         };
         let title = if let Some((_, parsed_title)) = guessed_name {
             parsed_title
@@ -711,10 +857,16 @@ impl Lookup {
             .filter(|isrc| !isrc.trim().is_empty())
             .map(|isrc| ("isrc", isrc.trim().to_owned()))
             .or_else(|| source_video_id.map(|id| (concat!("you", "tube_id"), id.to_owned())));
+        let artist_is_channel = (source_video_id.is_some()
+            && guessed_name.is_none()
+            && guessed_file.is_none()
+            && tags.album.is_none())
+            || had_placeholder_artists;
         Self {
             title: title.trim().to_owned(),
             artist,
             artists,
+            artist_is_channel,
             album: tags.album.as_deref().unwrap_or("").trim().to_owned(),
             reference,
             duration: tags.duration,
@@ -892,8 +1044,18 @@ impl Track {
     }
 
     fn apply(self, tags: &mut Tags, date_origin: &mut DateOrigin, overwrite_identity: bool) {
+        self.apply_with_options(tags, date_origin, overwrite_identity, overwrite_identity);
+    }
+
+    fn apply_with_options(
+        self,
+        tags: &mut Tags,
+        date_origin: &mut DateOrigin,
+        overwrite_identity: bool,
+        replace_name: bool,
+    ) {
         let album = self.album.unwrap_or_default();
-        if (overwrite_identity || tags.fallback_title || tags.name.trim().is_empty())
+        if (overwrite_identity || replace_name || tags.fallback_title || tags.name.trim().is_empty())
             && !self.title.trim().is_empty()
         {
             tags.name = self.title.trim().to_owned();
@@ -908,12 +1070,18 @@ impl Track {
         if !artists.is_empty() && (overwrite_identity || tags.artists.is_empty()) {
             tags.artists = artists;
         }
+        let clean_album = clean(&album.title);
+        if overwrite_identity {
+            if let Some(new_album) = &clean_album {
+                tags.album = Some(new_album.clone());
+            }
+        }
         let local_album = tags.album.as_deref().unwrap_or_default().trim();
         let matching_edition =
             local_album.is_empty() || release_name(local_album) == release_name(&album.title);
         let local_single =
             tags.is_single == Some(true) && release_name(local_album) == release_name(&self.title);
-        fill(&mut tags.album, clean(&album.title));
+        fill(&mut tags.album, clean_album);
         if matching_edition {
             let native_album = self
                 .provider_data
@@ -1337,5 +1505,29 @@ mod tests {
         assert_eq!(tags.artists, ["Rick Astley"]);
         assert_eq!(tags.album.as_deref(), Some("Whenever You Need Somebody"));
         assert_eq!(tags.release_date.as_deref(), Some("1987-11-16"));
+    }
+
+    #[test]
+    fn splits_multi_artists_and_ignores_placeholders_and_embedded_title_prefixes() {
+        let embedded = Tags {
+            name: "MACAN - Asphalt 8 (Official Audio)".into(),
+            artists: vec!["MACAN, SCIRENA".into()],
+            ..Tags::default()
+        };
+        let input = Lookup::new(&embedded, Path::new("/music/track01.mp3"), None);
+        assert_eq!(input.artist, "MACAN");
+        assert_eq!(input.title, "Asphalt 8");
+        assert_eq!(input.artists, ["MACAN", "SCIRENA"]);
+
+        let placeholder = Tags {
+            name: "8 миля".into(),
+            artists: vec!["vk.com/music_channel".into()],
+            duration: Some(115.0),
+            ..Tags::default()
+        };
+        let p_input = Lookup::new(&placeholder, Path::new("/music/8m.mp3"), None);
+        assert_eq!(p_input.artist, "");
+        assert!(p_input.artists.is_empty());
+        assert!(p_input.artist_is_channel);
     }
 }

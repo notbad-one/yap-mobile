@@ -15,9 +15,17 @@ import {
 } from '@/utils/webLibrary';
 
 type ReleaseProgress = { phase: 'artists' | 'releases'; current: number; total: number };
-export const useMetadataLookup = create<{ running: boolean; releaseProgress: ReleaseProgress | null; releaseRevision: number }>(
-  () => ({ running: false, releaseProgress: null, releaseRevision: 0 }),
-);
+export const useMetadataLookup = create<{
+  running: boolean;
+  releaseProgress: ReleaseProgress | null;
+  releaseRevision: number;
+  logRevision: number;
+}>(() => ({
+  running: false,
+  releaseProgress: null,
+  releaseRevision: 0,
+  logRevision: 0,
+}));
 export const useCatalogRevision = create<{ revision: number }>(() => ({ revision: 0 }));
 const usePlayCountRevision = create<{ revision: number }>(() => ({ revision: 0 }));
 export const invalidateCatalog = () => useCatalogRevision.setState(({ revision }) => ({ revision: revision + 1 }));
@@ -29,7 +37,14 @@ export const listenForCatalogChanges = async () => {
     listen<boolean>('library:metadata-running', ({ payload }) => useMetadataLookup.setState({ running: payload })),
     listen<ReleaseProgress | null>('library:release-progress', ({ payload }) => useMetadataLookup.setState({ releaseProgress: payload })),
     listen('library:release-catalog', () => useMetadataLookup.setState(({ releaseRevision }) => ({ releaseRevision: releaseRevision + 1 }))),
+    listen('library:metadata-log', () => useMetadataLookup.setState(({ logRevision }) => ({ logRevision: logRevision + 1 }))),
     listen('library:metadata-error', () => toast.error('Не удалось закончить поиск метаданных')),
+    listen('library:metadata-permission-denied', () =>
+      toast.error(
+        'Теги обновлены только в приложении: нет доступа к изменению аудиофайлов',
+        'Откройте Настройки → «Метаданные и тексты» и выдайте доступ ко всем файлам',
+      ),
+    ),
   ]);
   return () => {
     for (const listener of listeners) {

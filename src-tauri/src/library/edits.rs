@@ -203,13 +203,22 @@ fn write_edit(
     Ok(())
 }
 
+#[derive(Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EditTrackResult {
+    pub wrote_file: bool,
+    pub permission_denied: bool,
+    pub write_error: Option<String>,
+    pub path: String,
+}
+
 async fn save(
     app: &AppHandle,
     library: &Library,
     id: i64,
     fields: Option<(Fields, Vec<Field>)>,
     offsets: LyricsOffsets,
-) -> Result<bool, String> {
+) -> Result<EditTrackResult, String> {
     if [offsets.track, offsets.clip]
         .into_iter()
         .flatten()
@@ -235,13 +244,13 @@ async fn save(
         .transpose()?
         .filter(|values| !values.is_empty());
     if fields.is_none() && offsets.track.is_none() && offsets.clip.is_none() {
-        return Ok(false);
+        return Ok(EditTrackResult::default());
     }
     let writer = library.lock_catalog_writer().await;
     let database = library.database_path().to_owned();
     let lyrics_changed = offsets.track.is_some();
     let invalidate_cover = fields.is_some();
-    let (path, wrote_file) = tauri::async_runtime::spawn_blocking(move || -> LibraryResult<(String, bool)> {
+    let outcome = tauri::async_runtime::spawn_blocking(move || -> LibraryResult<EditTrackResult> {
         let _writer = writer;
         let mut db = connect(&database)?;
         let tx = db.transaction()?;
@@ -256,19 +265,30 @@ async fn save(
         }
         write_edit(&tx, id, &tags, fields, offsets)?;
         apply(&tx, &path, &mut tags)?;
-        let updated_stamp = if fields_changed {
-            super::write_tags_and_stat(std::path::Path::new(&path), &tags, None, false)
+        let write_result = if fields_changed {
+            Some(super::write_tags_and_stat(std::path::Path::new(&path), &tags, None, false))
         } else {
             None
         };
-        let wrote_file = updated_stamp.is_some();
-        if let Some((stamp, size)) = updated_stamp {
-            tx.execute(
-                "UPDATE track SET metadata=?2, stamp=?3, size=?4 WHERE id=?1",
-                params![id, serde_json::to_string(&tags)?, stamp, size],
-            )?;
-        } else {
-            tx.execute("UPDATE track SET metadata=?2 WHERE id=?1", params![id, serde_json::to_string(&tags)?])?;
+        let mut wrote_file = false;
+        let mut permission_denied = false;
+        let mut write_error = None;
+        match write_result {
+            Some(Ok((stamp, size))) => {
+                wrote_file = true;
+                tx.execute(
+                    "UPDATE track SET metadata=?2, stamp=?3, size=?4 WHERE id=?1",
+                    params![id, serde_json::to_string(&tags)?, stamp, size],
+                )?;
+            }
+            Some(Err(err)) => {
+                permission_denied = err.is_permission_denied();
+                write_error = Some(err.message().to_owned());
+                tx.execute("UPDATE track SET metadata=?2 WHERE id=?1", params![id, serde_json::to_string(&tags)?])?;
+            }
+            None => {
+                tx.execute("UPDATE track SET metadata=?2 WHERE id=?1", params![id, serde_json::to_string(&tags)?])?;
+            }
         }
         if fields_changed {
             queries::index(&tx, id, &path, &tags)?;
@@ -276,19 +296,24 @@ async fn save(
         }
         tx.execute("UPDATE catalog_state SET revision=revision+1", [])?;
         tx.commit()?;
-        Ok((path, wrote_file))
+        Ok(EditTrackResult {
+            wrote_file,
+            permission_denied,
+            write_error,
+            path,
+        })
     }).await.map_err(|err| err.to_string())?.map_err(user_error)?;
     if lyrics_changed {
         app.state::<crate::audio::AudioEngine>()
-            .lyrics_changed(&path);
+            .lyrics_changed(&outcome.path);
     }
     if invalidate_cover {
         if let Ok(cache) = app.path().app_cache_dir() {
-            crate::cover::invalidate_path_cache(&cache.join("covers"), std::path::Path::new(&path));
+            crate::cover::invalidate_path_cache(&cache.join("covers"), std::path::Path::new(&outcome.path));
         }
     }
     let _ = app.emit("library:metadata", ());
-    Ok(wrote_file)
+    Ok(outcome)
 }
 
 #[tauri::command]
@@ -300,7 +325,7 @@ pub(crate) async fn library_edit_track(
     changed: Vec<Field>,
     offset_ms: Option<i32>,
     clip_offset_ms: Option<i32>,
-) -> Result<bool, String> {
+) -> Result<EditTrackResult, String> {
     save(
         &app,
         &state,
@@ -422,7 +447,7 @@ mod tests {
             ..Tags::default()
         };
         let stat = super::super::write_tags_and_stat(&file, &tags, None, false);
-        assert!(stat.is_some());
+        assert!(stat.is_ok());
 
         let parsed = Probe::open(&file)
             .unwrap()

@@ -80,7 +80,7 @@ impl Sources {
                 || (matches!(
                     source,
                     MetadataSource::Deezer | MetadataSource::Itunes | MetadataSource::MusicBrainz
-                ) && input.duration.is_some()))
+                ) && (input.duration.is_some() || input.reference.is_some())))
     }
 
     pub(super) fn cache_key(
@@ -102,7 +102,7 @@ impl Sources {
             source,
             MetadataSource::Deezer | MetadataSource::Itunes | MetadataSource::MusicBrainz
         ) {
-            return Ok(serde_json::to_string(&("metadata", source, 4, input))?);
+            return Ok(serde_json::to_string(&("metadata", source, 7, input))?);
         }
         let ommr = self.ommr.as_ref().ok().and_then(Option::as_ref);
         let scope = if source == MetadataSource::Ommr {
@@ -157,17 +157,26 @@ impl Sources {
                 let query_title = strip_feat(&input.title);
                 let mut candidate = None;
                 if !input.artist.is_empty() {
-                    let term = format!("{} {}", input.artist, query_title);
+                    let q_artist = query_artist_name(&input.artist);
+                    let term = format!("{q_artist} {query_title}");
                     wait(next, &available, Duration::from_millis(250)).await?;
                     let response: DeezerSearchResults = self
                         .read(
-                            self.client
-                                .get("https://api.deezer.com/search")
-                                .query(&[("q", term.as_str()), ("limit", "20")])
-                                .send()
-                                .await?,
+                            self.send_with_retry(
+                                || {
+                                    self.client
+                                        .get("https://api.deezer.com/search")
+                                        .query(&[("q", term.as_str()), ("limit", "20")])
+                                },
+                                next,
+                                &available,
+                            )
+                            .await?,
                         )
                         .await?;
+                    if response.error.is_some() && response.data.is_none() {
+                        return Err("Deezer search rate limited".into());
+                    }
                     candidate = response
                         .data
                         .unwrap_or_default()
@@ -178,27 +187,37 @@ impl Sources {
                             let track = Track::from(song);
                             (id, album_id, track)
                         })
-                        .filter(|(_, _, track)| matches_identity(track, input))
+                        .filter(|(_, _, track)| matches_search_track(track, input))
                         .min_by_key(|(_, _, track)| {
                             (!matching_album(track, input), duration_diff_ms(track, input.duration))
                         });
                     if candidate.is_none() {
-                        if let Some(alt_artist) = input
+                        for alt in input
                             .artists
                             .iter()
-                            .find(|a| !a.eq_ignore_ascii_case(&input.artist))
+                            .map(|a| query_artist_name(a))
+                            .filter(|a| !a.is_empty() && !a.eq_ignore_ascii_case(&q_artist))
+                            .take(2)
                         {
-                            let alt_term = format!("{} {}", alt_artist, query_title);
+                            let alt_term = format!("{alt} {query_title}");
                             wait(next, &available, Duration::from_millis(250)).await?;
                             let response: DeezerSearchResults = self
                                 .read(
-                                    self.client
-                                        .get("https://api.deezer.com/search")
-                                        .query(&[("q", alt_term.as_str()), ("limit", "20")])
-                                        .send()
-                                        .await?,
+                                    self.send_with_retry(
+                                        || {
+                                            self.client
+                                                .get("https://api.deezer.com/search")
+                                                .query(&[("q", alt_term.as_str()), ("limit", "20")])
+                                        },
+                                        next,
+                                        &available,
+                                    )
+                                    .await?,
                                 )
                                 .await?;
+                            if response.error.is_some() && response.data.is_none() {
+                                return Err("Deezer search rate limited".into());
+                            }
                             candidate = response
                                 .data
                                 .unwrap_or_default()
@@ -209,43 +228,50 @@ impl Sources {
                                     let track = Track::from(song);
                                     (id, album_id, track)
                                 })
-                                .filter(|(_, _, track)| matches_identity(track, input))
+                                .filter(|(_, _, track)| matches_search_track(track, input))
                                 .min_by_key(|(_, _, track)| {
                                     (!matching_album(track, input), duration_diff_ms(track, input.duration))
                                 });
+                            if candidate.is_some() {
+                                break;
+                            }
                         }
                     }
                 }
                 if candidate.is_none()
                     && !query_title.trim().is_empty()
-                    && input.duration.is_some()
+                    && (input.duration.is_some() || input.reference.is_some())
                 {
                     wait(next, &available, Duration::from_millis(250)).await?;
                     let response: DeezerSearchResults = self
                         .read(
-                            self.client
-                                .get("https://api.deezer.com/search")
-                                .query(&[("q", query_title), ("limit", "20")])
-                                .send()
-                                .await?,
+                            self.send_with_retry(
+                                || {
+                                    self.client
+                                        .get("https://api.deezer.com/search")
+                                        .query(&[("q", query_title), ("limit", "20")])
+                                },
+                                next,
+                                &available,
+                            )
+                            .await?,
                         )
                         .await?;
-                    candidate = response
+                    if response.error.is_some() && response.data.is_none() {
+                        return Err("Deezer search rate limited".into());
+                    }
+                    let items = response
                         .data
                         .unwrap_or_default()
                         .into_iter()
-                        .enumerate()
-                        .map(|(rank, song)| {
+                        .map(|song| {
                             let id = song.id;
                             let album_id = song.album.as_ref().map(|a| a.id);
                             let track = Track::from(song);
-                            (rank, id, album_id, track)
+                            (id, album_id, track)
                         })
-                        .filter(|(_, _, _, track)| matches_title_and_tight_duration(track, input))
-                        .min_by_key(|(rank, _, _, track)| {
-                            (!matches_identity(track, input), *rank)
-                        })
-                        .map(|(_, id, album_id, track)| (id, album_id, track));
+                        .collect::<Vec<_>>();
+                    candidate = pick_title_fallback_candidate(items, |(_, _, track)| track, input);
                 }
                 let Some((track_id, album_id, mut track)) = candidate else {
                     return Ok(None);
@@ -282,7 +308,8 @@ impl Sources {
                 let query_title = strip_feat(&input.title);
                 let mut candidate = None;
                 if !input.artist.is_empty() {
-                    let term = format!("{} {}", input.artist, query_title);
+                    let q_artist = query_artist_name(&input.artist);
+                    let term = format!("{q_artist} {query_title}");
                     let response: ItunesResults = self
                         .read(
                             self.client
@@ -296,14 +323,11 @@ impl Sources {
                         .results
                         .into_iter()
                         .map(|song| (song.collection_id, Track::from(song)))
-                        .filter(|(_, track)| matches_identity(track, input))
+                        .filter(|(_, track)| matches_search_track(track, input))
                         .rev()
                         .max_by_key(|(_, track)| matching_album(track, input));
 
-                    if candidate.is_none()
-                        && (query_title.chars().any(is_cyrillic)
-                            || input.artist.chars().any(is_cyrillic))
-                    {
+                    if candidate.is_none() {
                         wait(next, &available, Duration::from_millis(3100)).await?;
                         let response: ItunesResults = self
                             .read(
@@ -323,33 +347,60 @@ impl Sources {
                             .results
                             .into_iter()
                             .map(|song| (song.collection_id, Track::from(song)))
-                            .filter(|(_, track)| matches_identity(track, input))
+                            .filter(|(_, track)| matches_search_track(track, input))
                             .rev()
                             .max_by_key(|(_, track)| matching_album(track, input));
                     }
                 }
                 if candidate.is_none()
                     && !query_title.trim().is_empty()
-                    && input.duration.is_some()
+                    && (input.duration.is_some() || input.reference.is_some())
                 {
-                    wait(next, &available, Duration::from_millis(3100)).await?;
-                    let response: ItunesResults = self
-                        .read(
-                            self.client
-                                .get("https://itunes.apple.com/search")
-                                .query(&[("term", query_title), ("entity", "song"), ("limit", "20")])
-                                .send()
+                    let mut combined = Vec::new();
+                    for country in [None, Some("RU")] {
+                        wait(next, &available, Duration::from_millis(3100)).await?;
+                        let response: ItunesResults = self
+                            .read(
+                                self.send_with_retry(
+                                    || {
+                                        let req = self
+                                            .client
+                                            .get("https://itunes.apple.com/search")
+                                            .query(&[
+                                                ("term", query_title),
+                                                ("entity", "song"),
+                                                ("limit", "20"),
+                                            ]);
+                                        if let Some(code) = country {
+                                            req.query(&[("country", code)])
+                                        } else {
+                                            req
+                                        }
+                                    },
+                                    next,
+                                    &available,
+                                )
                                 .await?,
-                        )
-                        .await?;
-                    candidate = response
-                        .results
-                        .into_iter()
-                        .map(|song| (song.collection_id, Track::from(song)))
-                        .filter(|(_, track)| matches_title_and_tight_duration(track, input))
-                        .min_by_key(|(_, track)| {
-                            (!matches_identity(track, input), duration_diff_ms(track, input.duration))
-                        });
+                            )
+                            .await?;
+                        combined.extend(
+                            response
+                                .results
+                                .into_iter()
+                                .map(|song| (song.collection_id, Track::from(song))),
+                        );
+                        let indexed: Vec<(usize, &Track)> = combined
+                            .iter()
+                            .enumerate()
+                            .map(|(idx, (_, track))| (idx, track))
+                            .collect();
+                        if let Some((idx, _)) =
+                            pick_title_fallback_candidate(indexed, |(_, track)| *track, input)
+                        {
+                            candidate = Some(combined.swap_remove(idx));
+                            break;
+                        }
+                    }
                 }
                 let Some((collection_id, mut track)) = candidate else {
                     return Ok(None);
@@ -392,18 +443,24 @@ impl Sources {
                 let mut found = None;
                 if !input.artist.is_empty() {
                     wait(next, &available, REQUEST_INTERVAL).await?;
+                    let q_artist = query_artist_name(&input.artist);
                     let query = format!(
                         "recording:\"{}\" AND artist:\"{}\"",
                         quote(strip_feat(&input.title)),
-                        quote(&input.artist)
+                        quote(&q_artist)
                     );
                     let response: BrainzResults = self
                         .read(
-                            self.client
-                                .get("https://musicbrainz.org/ws/2/recording/")
-                                .query(&[("query", query.as_str()), ("fmt", "json"), ("limit", "12")])
-                                .send()
-                                .await?,
+                            self.send_with_retry(
+                                || {
+                                    self.client
+                                        .get("https://musicbrainz.org/ws/2/recording/")
+                                        .query(&[("query", query.as_str()), ("fmt", "json"), ("limit", "12")])
+                                },
+                                next,
+                                &available,
+                            )
+                            .await?,
                         )
                         .await?;
                     found = response
@@ -414,31 +471,51 @@ impl Sources {
                         .rev()
                         .max_by_key(|track| matching_album(track, input));
                 }
-                if found.is_none() && input.duration.is_some() {
+                if found.is_none() && (input.duration.is_some() || input.reference.is_some()) {
                     wait(next, &available, REQUEST_INTERVAL).await?;
                     let query = format!("recording:\"{}\"", quote(strip_feat(&input.title)));
                     let response: BrainzResults = self
                         .read(
-                            self.client
-                                .get("https://musicbrainz.org/ws/2/recording/")
-                                .query(&[("query", query.as_str()), ("fmt", "json"), ("limit", "12")])
-                                .send()
-                                .await?,
+                            self.send_with_retry(
+                                || {
+                                    self.client
+                                        .get("https://musicbrainz.org/ws/2/recording/")
+                                        .query(&[("query", query.as_str()), ("fmt", "json"), ("limit", "12")])
+                                },
+                                next,
+                                &available,
+                            )
+                            .await?,
                         )
                         .await?;
-                    found = response
+                    let items = response
                         .recordings
                         .into_iter()
                         .map(|recording| recording.track(input))
-                        .filter(|track| matches_title_and_tight_duration(track, input))
-                        .min_by_key(|track| {
-                            (!matches_identity(track, input), duration_diff_ms(track, input.duration))
-                        });
+                        .collect::<Vec<_>>();
+                    found = pick_title_fallback_candidate(items, |track| track, input);
                 }
                 Ok(found)
             }
             _ => Ok(None),
         }
+    }
+
+    async fn send_with_retry(
+        &self,
+        make: impl Fn() -> reqwest::RequestBuilder,
+        next: &mut Option<Instant>,
+        available: &(impl Fn() -> bool + Sync),
+    ) -> LibraryResult<reqwest::Response> {
+        let mut response = make().send().await?;
+        if matches!(
+            response.status(),
+            StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE
+        ) {
+            wait(next, available, Duration::from_millis(1600)).await?;
+            response = make().send().await?;
+        }
+        Ok(response)
     }
 
     async fn read<T: DeserializeOwned>(&self, response: reqwest::Response) -> LibraryResult<T> {
@@ -472,60 +549,219 @@ async fn wait(
     Ok(())
 }
 
-fn strip_feat(text: &str) -> &str {
-    let lower = text.to_ascii_lowercase();
-    for sep in [" (feat.", " (ft.", " [feat.", " [ft.", " feat.", " ft."] {
-        if let Some(pos) = lower.find(sep) {
-            let trimmed = text[..pos].trim();
-            if !trimmed.is_empty() {
-                return trimmed;
+fn normalize_match_text(text: &str) -> String {
+    text.chars()
+        .filter(|character| character.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .map(|ch| if ch == 'ё' { 'е' } else { ch })
+        .collect()
+}
+
+fn strip_feat(mut text: &str) -> &str {
+    loop {
+        let lower = text.to_lowercase();
+        let mut cut = None;
+        for sep in [
+            " (feat.",
+            " (feat ",
+            " (ft.",
+            " (ft ",
+            " [feat.",
+            " [feat ",
+            " [ft.",
+            " [ft ",
+            " feat.",
+            " feat ",
+            " ft.",
+            " ft ",
+            " (with ",
+            " [with ",
+            " (при уч",
+            " [при уч",
+            " при уч. ",
+            " (prod",
+            " [prod",
+            " (explicit)",
+            " [explicit]",
+            " (clean)",
+            " [clean]",
+        ] {
+            if let Some(pos) = lower.find(sep) {
+                if pos > 0 {
+                    cut = Some(cut.map_or(pos, |best: usize| best.min(pos)));
+                }
             }
         }
+        let Some(pos) = cut else {
+            break;
+        };
+        let trimmed = text[..pos].trim();
+        if trimmed.is_empty() {
+            break;
+        }
+        text = trimmed;
     }
     text
 }
 
-fn matches_identity(track: &Track, input: &Lookup) -> bool {
-    let normalization = |text: &str| {
-        text.chars()
-            .filter(|character| character.is_alphanumeric())
-            .flat_map(char::to_lowercase)
-            .collect::<String>()
-    };
-    let track_title = normalization(&track.title);
-    let input_title = normalization(&input.title);
-    let base_track_title = normalization(strip_feat(&track.title));
-    let base_input_title = normalization(strip_feat(&input.title));
-    let title_matches = (!input_title.is_empty() && track_title == input_title)
-        || (!base_input_title.is_empty() && base_track_title == base_input_title);
-
-    let artist_matches = track.artists.as_ref().is_some_and(|artists| {
-        let mut expected = vec![normalization(&input.artist)];
-        for candidate in &input.artists {
-            let norm = normalization(candidate);
-            if !norm.is_empty() && !expected.contains(&norm) {
-                expected.push(norm);
+fn query_artist_name(artist: &str) -> String {
+    let trimmed = artist.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    for suffix in [
+        " - topic",
+        " — тема",
+        " official",
+        " vevo",
+        " music",
+        " records",
+        " channel",
+    ] {
+        if lower.ends_with(suffix) {
+            let cut = trimmed.len().saturating_sub(suffix.len());
+            let stem = trimmed[..cut].trim();
+            if stem.chars().count() >= 3 {
+                return stem.to_owned();
             }
         }
-        expected.retain(|item| !item.is_empty());
-        artists.iter().any(|artist| {
-            let norm = normalization(&artist.name);
-            if norm.is_empty() {
-                return false;
+    }
+    if lower.ends_with("vevo") && trimmed.chars().count() > 6 {
+        let cut = trimmed.len().saturating_sub(4);
+        return trimmed[..cut].trim().to_owned();
+    }
+    trimmed.to_owned()
+}
+fn strip_channel_suffix(norm: &str) -> &str {
+    for suffix in [
+        "vevo",
+        "official",
+        "topic",
+        "music",
+        "records",
+        "channel",
+        "tv",
+        "тема",
+    ] {
+        if let Some(stem) = norm.strip_suffix(suffix) {
+            if stem.chars().count() >= 3 {
+                return stem;
             }
-            if expected.iter().any(|item| *item == norm) {
-                return true;
+        }
+    }
+    norm
+}
+
+fn push_artist_tokens(raw: &str, out: &mut Vec<String>) {
+    let mut push = |value: &str| {
+        let norm = normalize_match_text(value);
+        if norm.is_empty() {
+            return;
+        }
+        if !out.contains(&norm) {
+            out.push(norm.clone());
+        }
+        let stripped = strip_channel_suffix(&norm);
+        if stripped != norm {
+            let owned = stripped.to_owned();
+            if !out.contains(&owned) {
+                out.push(owned);
             }
-            artist
-                .name
-                .split([',', ';', '&'])
-                .map(normalization)
-                .any(|part| !part.is_empty() && expected.iter().any(|item| *item == part))
-                || expected.iter().any(|item| {
-                    item.chars().count() >= 3 && (norm.contains(item) || item.contains(&norm))
-                })
-        })
-    });
+        }
+    };
+    push(raw);
+    for segment in raw.split([',', ';', '&', '/']) {
+        for part in split_collab_parts(segment) {
+            push(part);
+        }
+    }
+}
+
+fn split_collab_parts(value: &str) -> Vec<&str> {
+    let mut parts = vec![value];
+    for sep in [
+        " feat. ",
+        " ft. ",
+        " feat ",
+        " ft ",
+        " featuring ",
+        " with ",
+        " при уч. ",
+        " при уч ",
+        " x ",
+        " × ",
+        " vs. ",
+        " vs ",
+    ] {
+        let mut next = Vec::new();
+        for item in parts {
+            let mut rest = item;
+            loop {
+                let lower = rest.to_lowercase();
+                if let Some(byte_pos) = lower.find(sep) {
+                    if rest.is_char_boundary(byte_pos)
+                        && rest.is_char_boundary(byte_pos + sep.len())
+                    {
+                        next.push(&rest[..byte_pos]);
+                        rest = &rest[byte_pos + sep.len()..];
+                        continue;
+                    }
+                }
+                next.push(rest);
+                break;
+            }
+        }
+        parts = next;
+    }
+    parts
+}
+
+fn artists_match_any(candidate: Option<&Vec<Artist>>, expected: &[String]) -> bool {
+    let Some(artists) = candidate else {
+        return false;
+    };
+    let mut expected_tokens = Vec::new();
+    for item in expected {
+        push_artist_tokens(item, &mut expected_tokens);
+    }
+    if expected_tokens.is_empty() {
+        return false;
+    }
+    artists.iter().any(|artist| {
+        let mut actual_tokens = Vec::new();
+        push_artist_tokens(&artist.name, &mut actual_tokens);
+        actual_tokens
+            .iter()
+            .any(|token| expected_tokens.contains(token))
+    })
+}
+
+pub(super) fn artists_agree(track: &Track, known_artists: &[String]) -> bool {
+    if known_artists.is_empty() {
+        return true;
+    }
+    artists_match_any(track.artists.as_ref(), known_artists)
+}
+
+pub(super) fn titles_agree(track: &Track, expected_title: &str) -> bool {
+    let track_title = normalize_match_text(&track.title);
+    let expected = normalize_match_text(expected_title);
+    let base_track = normalize_match_text(strip_feat(&track.title));
+    let base_expected = normalize_match_text(strip_feat(expected_title));
+    (!expected.is_empty() && track_title == expected)
+        || (!base_expected.is_empty() && base_track == base_expected)
+}
+
+fn matches_identity(track: &Track, input: &Lookup) -> bool {
+    let title_matches = titles_agree(track, &input.title);
+    let mut expected = Vec::new();
+    if !input.artist.trim().is_empty() {
+        expected.push(input.artist.clone());
+    }
+    for candidate in &input.artists {
+        if !candidate.trim().is_empty() && !expected.iter().any(|e| e == candidate) {
+            expected.push(candidate.clone());
+        }
+    }
+    let artist_matches = artists_match_any(track.artists.as_ref(), &expected);
 
     title_matches
         && artist_matches
@@ -534,20 +770,170 @@ fn matches_identity(track: &Track, input: &Lookup) -> bool {
             || track.matches_duration_within(input.duration, 15.0))
 }
 
+fn titles_equivalent(track: &Track, input: &Lookup) -> bool {
+    titles_agree(track, &input.title)
+}
+
 fn matches_title_and_tight_duration(track: &Track, input: &Lookup) -> bool {
-    let normalization = |text: &str| {
-        text.chars()
-            .filter(|character| character.is_alphanumeric())
-            .flat_map(char::to_lowercase)
-            .collect::<String>()
+    titles_equivalent(track, input) && track.matches_duration_within(input.duration, 4.0)
+}
+
+fn unattributed_title_allowed(input: &Lookup) -> bool {
+    input.duration.is_some()
+        && (input.artist.trim().is_empty() || input.artist_is_channel)
+        && normalize_match_text(strip_feat(&input.title)).chars().count() >= 4
+}
+
+fn matches_swapped_identity(track: &Track, input: &Lookup) -> bool {
+    if input.reference.is_none() || input.artist.trim().is_empty() {
+        return false;
+    }
+    let title_is_input_artist = titles_agree(track, &input.artist);
+    let artist_is_input_title = artists_match_any(track.artists.as_ref(), &[input.title.clone()]);
+    title_is_input_artist
+        && artist_is_input_title
+        && (input.duration.is_none()
+            || track.duration_ms.is_none()
+            || track.matches_duration_within(input.duration, 15.0))
+}
+
+fn matches_search_track(track: &Track, input: &Lookup) -> bool {
+    matches_identity(track, input) || matches_swapped_identity(track, input)
+}
+
+fn is_tribute_artist(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    [
+        "karaoke",
+        "tribute",
+        "made famous",
+        "lullaby",
+        "8-bit",
+        "cover band",
+        "soundalike",
+    ]
+    .iter()
+    .any(|word| lower.contains(word))
+}
+
+fn primary_artist_key(track: &Track) -> Option<String> {
+    let name = track
+        .artists
+        .as_ref()?
+        .first()
+        .map(|artist| artist.name.trim())
+        .filter(|name| !name.is_empty())?;
+    let lead = name
+        .split([',', ';', '&', '/'])
+        .next()
+        .and_then(|part| split_collab_parts(part).into_iter().next())
+        .unwrap_or(name);
+    let norm = normalize_match_text(lead);
+    let key = strip_channel_suffix(&norm).to_owned();
+    (!key.is_empty()).then_some(key)
+}
+
+fn pick_title_fallback_candidate<T>(
+    items: Vec<T>,
+    track_of: impl Fn(&T) -> &Track,
+    input: &Lookup,
+) -> Option<T> {
+    let mut exact = Vec::new();
+    let mut unattributed = Vec::new();
+    let allow_unattributed = unattributed_title_allowed(input);
+    for (rank, item) in items.into_iter().enumerate() {
+        let track = track_of(&item);
+        if matches_search_track(track, input) {
+            exact.push((rank, item));
+        } else if allow_unattributed
+            && titles_equivalent(track, input)
+            && track.matches_duration_within(input.duration, 4.0)
+            && primary_artist_key(track).is_some()
+            && track
+                .artists
+                .as_ref()
+                .is_none_or(|artists| !artists.iter().any(|a| is_tribute_artist(&a.name)))
+        {
+            unattributed.push((rank, item));
+        }
+    }
+    if !exact.is_empty() {
+        return exact
+            .into_iter()
+            .min_by_key(|(rank, item)| {
+                let track = track_of(item);
+                (
+                    !matching_album(track, input),
+                    !matches_title_and_tight_duration(track, input),
+                    duration_diff_ms(track, input.duration),
+                    *rank,
+                )
+            })
+            .map(|(_, item)| item);
+    }
+    if !allow_unattributed || unattributed.is_empty() {
+        return None;
+    }
+    let tight: Vec<_> = unattributed
+        .iter()
+        .filter(|(_, item)| track_of(item).matches_duration_within(input.duration, 2.5))
+        .collect();
+    let pool: Vec<_> = if !tight.is_empty() {
+        tight
+    } else {
+        unattributed.iter().collect()
     };
-    let track_title = normalization(&track.title);
-    let input_title = normalization(&input.title);
-    let base_track_title = normalization(strip_feat(&track.title));
-    let base_input_title = normalization(strip_feat(&input.title));
-    let title_matches = (!input_title.is_empty() && track_title == input_title)
-        || (!base_input_title.is_empty() && base_track_title == base_input_title);
-    title_matches && track.matches_duration_within(input.duration, 4.0)
+    let mut distinct = std::collections::HashSet::new();
+    for &(_, item) in &pool {
+        if let Some(key) = primary_artist_key(track_of(item)) {
+            distinct.insert(key);
+        }
+    }
+    if distinct.len() == 1 {
+        let best_idx = pool
+            .iter()
+            .min_by_key(|pair| {
+                let (rank, item) = *pair;
+                let track = track_of(item);
+                (
+                    !matching_album(track, input),
+                    duration_diff_ms(track, input.duration),
+                    *rank,
+                )
+            })
+            .map(|(rank, _)| *rank)?;
+        return unattributed
+            .into_iter()
+            .find(|(rank, _)| *rank == best_idx)
+            .map(|(_, item)| item);
+    }
+    // If multiple real artists appear, accept only when one artist wins strictly on duration.
+    let mut ranked_artists = std::collections::HashMap::<String, u64>::new();
+    let mut best_rank_for_artist = std::collections::HashMap::<String, usize>::new();
+    for &(rank, ref item) in &pool {
+        let track = track_of(item);
+        let Some(key) = primary_artist_key(track) else {
+            continue;
+        };
+        let diff = duration_diff_ms(track, input.duration);
+        let entry = ranked_artists.entry(key.clone()).or_insert(u64::MAX);
+        if diff < *entry {
+            *entry = diff;
+            best_rank_for_artist.insert(key, *rank);
+        }
+    }
+    let mut ordered: Vec<(String, u64)> = ranked_artists.into_iter().collect();
+    ordered.sort_by_key(|(_, diff)| *diff);
+    let (winner_key, winner_diff) = ordered.first()?;
+    let second_diff = ordered.get(1).map_or(u64::MAX, |(_, d)| *d);
+    if *winner_diff <= 1500 && second_diff >= winner_diff.saturating_add(1500) {
+        let target_rank = *best_rank_for_artist.get(winner_key)?;
+        return unattributed
+            .into_iter()
+            .find(|(rank, _)| *rank == target_rank)
+            .map(|(_, item)| item);
+    }
+    None
 }
 
 fn duration_diff_ms(track: &Track, duration: Option<f64>) -> u64 {
@@ -587,14 +973,12 @@ fn genius_track(song: genius::MetadataSong) -> Track {
     }
 }
 
-fn is_cyrillic(ch: char) -> bool {
-    matches!(ch, '\u{0400}'..='\u{04FF}')
-}
-
 #[derive(Deserialize)]
 struct DeezerSearchResults {
     #[serde(default)]
     data: Option<Vec<DeezerSearchTrack>>,
+    #[serde(default)]
+    error: Option<serde_json::Value>,
 }
 
 #[derive(Default, Deserialize)]
@@ -899,6 +1283,7 @@ mod tests {
             title: "Harder, Better, Faster, Stronger".into(),
             artist: "Daft Punk".into(),
             artists: vec!["Daft Punk".into()],
+            artist_is_channel: false,
             album: "Discovery".into(),
             reference: None,
             duration: Some(224.0),
@@ -955,6 +1340,7 @@ mod tests {
             title: "Despacito ft. Daddy Yankee".into(),
             artist: "Luis Fonsi".into(),
             artists: vec!["Luis Fonsi".into(), "LuisFonsiVEVO".into()],
+            artist_is_channel: false,
             album: String::new(),
             reference: None,
             duration: Some(229.0),
@@ -1049,5 +1435,167 @@ mod tests {
             tags.cover_url.as_deref(),
             Some("https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg")
         );
+    }
+
+    #[test]
+    fn rejects_substring_artist_false_positives_and_ambiguous_title_fallbacks() {
+        let macan_lookup = Lookup {
+            title: "Asphalt 8".into(),
+            artist: "Macan".into(),
+            artists: vec!["Macan".into()],
+            artist_is_channel: false,
+            album: String::new(),
+            reference: None,
+            duration: Some(150.0),
+        };
+        let one_letter_artist = Track {
+            title: "Asphalt 8".into(),
+            artists: Some(vec![Artist { name: "M".into() }]),
+            duration_ms: Some(150_000),
+            ..Track::default()
+        };
+        assert!(!matches_identity(&one_letter_artist, &macan_lookup));
+
+        let oxxxymiron_lookup = Lookup {
+            title: "Город под подошвой".into(),
+            artist: "Oxxxymiron".into(),
+            artists: vec!["Oxxxymiron".into()],
+            artist_is_channel: false,
+            album: String::new(),
+            reference: None,
+            duration: Some(246.0),
+        };
+        let partial_artist = Track {
+            title: "Город под подошвой".into(),
+            artists: Some(vec![Artist {
+                name: "Miron".into(),
+            }]),
+            duration_ms: Some(246_000),
+            ..Track::default()
+        };
+        assert!(!matches_identity(&partial_artist, &oxxxymiron_lookup));
+
+        let official_channel_match = Track {
+            title: "Город под подошвой".into(),
+            artists: Some(vec![Artist {
+                name: "OxxxymironOfficial".into(),
+            }]),
+            duration_ms: Some(246_000),
+            ..Track::default()
+        };
+        assert!(matches_identity(&official_channel_match, &oxxxymiron_lookup));
+
+        // Unattributed title fallback must reject short titles, parsed non-channel artists, and ambiguous hits.
+        let ambiguous_channel = Lookup {
+            title: "Beautiful Song Title".into(),
+            artist: "RandomFanChannel".into(),
+            artists: vec!["RandomFanChannel".into()],
+            artist_is_channel: true,
+            album: String::new(),
+            reference: Some(("youtube_id", "abc12345678".into())),
+            duration: Some(180.0),
+        };
+        let make_track = |artist: &str, ms: u64| Track {
+            title: "Beautiful Song Title".into(),
+            artists: Some(vec![Artist {
+                name: artist.into(),
+            }]),
+            duration_ms: Some(ms),
+            ..Track::default()
+        };
+        assert!(pick_title_fallback_candidate(
+            vec![make_track("Artist A", 180_000), make_track("Artist B", 181_000)],
+            |t| t,
+            &ambiguous_channel
+        )
+        .is_none());
+        let unique = pick_title_fallback_candidate(
+            vec![make_track("Artist A", 180_000)],
+            |t| t,
+            &ambiguous_channel,
+        );
+        assert!(unique.is_some());
+
+        // Real parsed local/title artist must never be replaced by another artist via title fallback.
+        let parsed_artist_lookup = Lookup {
+            artist: "Explicit Artist".into(),
+            artists: vec!["Explicit Artist".into()],
+            artist_is_channel: false,
+            ..ambiguous_channel
+        };
+        assert!(pick_title_fallback_candidate(
+            vec![make_track("Artist A", 180_000)],
+            |t| t,
+            &parsed_artist_lookup
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn matches_cyrillic_yo_variants_with_credits_and_tight_unambiguous_channel_fallback() {
+        let yt_lookup = Lookup {
+            title: "Всё равно (with Artist)".into(),
+            artist: "WrongChannelUploader".into(),
+            artists: vec!["WrongChannelUploader".into()],
+            artist_is_channel: true,
+            album: String::new(),
+            reference: Some(("youtube_id", "abc12345678".into())),
+            duration: Some(180.0),
+        };
+        let make_remote = |ms: u64| Track {
+            title: "Все равно (feat. Guest)".into(),
+            artists: Some(vec![Artist {
+                name: "Real Artist".into(),
+            }]),
+            duration_ms: Some(ms),
+            ..Track::default()
+        };
+        assert!(
+            pick_title_fallback_candidate(vec![make_remote(181_500)], |t| t, &yt_lookup).is_some()
+        );
+        assert!(
+            pick_title_fallback_candidate(vec![make_remote(189_000)], |t| t, &yt_lookup).is_none()
+        );
+        // Unique tight duration winner (<= 1.5s diff vs competing >= 3.0s diff) beats unrelated artist.
+        let competing = Track {
+            title: "Все равно (feat. Guest)".into(),
+            artists: Some(vec![Artist {
+                name: "Cover Band".into(),
+            }]),
+            duration_ms: Some(183_800),
+            ..Track::default()
+        };
+        assert!(pick_title_fallback_candidate(
+            vec![make_remote(180_500), competing],
+            |t| t,
+            &yt_lookup
+        )
+        .is_some());
+
+        let yo_artist_lookup = Lookup {
+            title: "Всё равно".into(),
+            artist: "Ёлка".into(),
+            artists: vec!["Ёлка".into()],
+            artist_is_channel: false,
+            album: String::new(),
+            reference: None,
+            duration: Some(180.0),
+        };
+        let ye_remote = Track {
+            title: "Все равно".into(),
+            artists: Some(vec![Artist {
+                name: "Елка".into(),
+            }]),
+            duration_ms: Some(180_000),
+            ..Track::default()
+        };
+        assert!(matches_identity(&ye_remote, &yo_artist_lookup));
+
+        let quota_json: DeezerSearchResults = serde_json::from_str(
+            r#"{"error":{"type":"Exception","message":"Quota limit exceeded","code":4}}"#,
+        )
+        .unwrap();
+        assert!(quota_json.error.is_some());
+        assert!(quota_json.data.is_none());
     }
 }

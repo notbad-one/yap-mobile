@@ -1,9 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { create } from 'zustand';
+import type { EnrichTrackResult } from '@/components/TrackEditModal';
 import { invalidateCatalog } from '@/hooks/useLibrary';
 import { usePlayerStore } from '@/stores/playerStore';
 import { metadataResolverConfig, useSettingsStore } from '@/stores/settingsStore';
 import type { Track } from '@/types/Track';
+import { rescanAndroidMediaFile } from '@/utils/androidStorage';
 import { logError } from '@/utils/appLogs';
 import { toast } from '@/utils/toast';
 import {
@@ -53,13 +55,25 @@ const enrichDownloadedTrack = async (track: Track) => {
   const { metadataSource } = useSettingsStore.getState();
   if (metadataSource === 'off') return;
   try {
-    const updated = await invoke<boolean>('library_enrich_download', {
+    const result = await invoke<EnrichTrackResult>('library_enrich_download', {
       trackId: track.id,
       resolver: metadataResolverConfig(),
     });
-    if (updated) {
+    if (result.updated) {
       invalidateCatalog();
-      toast.info('Метаданные и обложка трека обновлены');
+    }
+    if (result.wroteFile) {
+      rescanAndroidMediaFile(result.path ?? track.path);
+      toast.info('Теги и обложка записаны в файл');
+    } else if (result.permissionDenied) {
+      toast.error(
+        'Теги сохранены только в приложении: нет доступа к записи в файл',
+        'Разрешите доступ ко всем файлам в Настройках → «Метаданные и тексты»',
+      );
+    } else if (result.updated) {
+      toast.info('Метаданные и обложка обновлены в медиатеке', {
+        description: result.writeError ?? undefined,
+      });
     }
   } catch (error) {
     logError('Automatic metadata lookup for downloaded track failed', error);

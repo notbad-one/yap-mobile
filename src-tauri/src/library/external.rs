@@ -113,7 +113,8 @@ pub(super) fn stored_tags(
     let entry: Option<(String, String)> = tx
         .query_row(
             "SELECT y.video_id, y.metadata FROM external_download y JOIN track t ON t.id = y.track_id
-             WHERE t.path = ?1",
+             WHERE t.path = ?1
+               AND NOT EXISTS (SELECT 1 FROM track_trash WHERE track_id = t.id)",
             [path],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )

@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { FolderPickerModal } from '@/components/FolderPickerModal';
 import { HistoryModal } from '@/components/HistoryModal';
 import {
@@ -11,10 +12,11 @@ import {
   IconTrash,
 } from '@/components/Icons';
 import { LibrarySyncModal } from '@/components/LibrarySyncModal';
+import { MetadataLogModal, type MetadataLogPage } from '@/components/MetadataLogModal';
 import { Switch } from '@/components/Switch';
 import { TrashModal } from '@/components/TrashModal';
-import { invalidateCatalog } from '@/hooks/useLibrary';
-import { useSettingsStore } from '@/stores/settingsStore';
+import { invalidateCatalog, useMetadataLookup } from '@/hooks/useLibrary';
+import { metadataResolverConfig, useSettingsStore } from '@/stores/settingsStore';
 import { useUpdaterStore } from '@/stores/updaterStore';
 import type {
   AnimationSpeed,
@@ -25,6 +27,11 @@ import type {
   TransitionPreset,
   VolumeNormalizationLevel,
 } from '@/types/Settings';
+import {
+  hasAndroidAllFilesAccess,
+  isAndroidStorageBridgeAvailable,
+  requestAndroidAllFilesAccess,
+} from '@/utils/androidStorage';
 import { geniusDisconnect, geniusError, geniusIsConfigured, geniusSaveToken } from '@/utils/genius';
 import { isTauri } from '@/utils/isTauri';
 import { parseMusic } from '@/utils/parseMusic';
@@ -115,12 +122,105 @@ function SettingsPage() {
   const setRestartOnPrevious = useSettingsStore((s) => s.setRestartOnPrevious);
   const pauseOnDisconnect = useSettingsStore((s) => s.pauseOnDisconnect ?? true);
   const setPauseOnDisconnect = useSettingsStore((s) => s.setPauseOnDisconnect);
+  const metadataLookupRunning = useMetadataLookup((s) => s.running);
+  const releaseProgress = useMetadataLookup((s) => s.releaseProgress);
+  const logRevision = useMetadataLookup((s) => s.logRevision);
   const metadataSource = useSettingsStore((s) => s.metadataSource);
   const geniusConfigured = useSettingsStore((s) => s.geniusConfigured);
   const resolverUrl = useSettingsStore((s) => s.resolverUrl);
   const resolverMode = useSettingsStore((s) => s.resolverMode ?? 'off');
   const resolverSources = useSettingsStore((s) => s.resolverSources);
   const setResolver = useSettingsStore((s) => s.setResolver);
+  const [refreshingTags, setRefreshingTags] = useState(false);
+  const [metaLogOpen, setMetaLogOpen] = useState(false);
+  const [metaProgress, setMetaProgress] = useState<{
+    scanned: number;
+    total: number;
+    updated: number;
+    issues: number;
+    hasEntries: boolean;
+  } | null>(null);
+  const [storageBridgeAvailable] = useState(() => isAndroidStorageBridgeAvailable());
+  const [allFilesAccess, setAllFilesAccess] = useState(() => hasAndroidAllFilesAccess());
+
+  useEffect(() => {
+    if (!isTauri() || musicFolders.length === 0) {
+      setMetaProgress(null);
+      return;
+    }
+    let active = true;
+    void Promise.all(
+      musicFolders.map((folder) =>
+        invoke<MetadataLogPage>('library_metadata_log', { folder, before: null }).catch(() => null),
+      ),
+    ).then((pages) => {
+      if (!active) return;
+      let scanned = 0;
+      let total = 0;
+      let updated = 0;
+      let issues = 0;
+      let hasEntries = false;
+      for (const page of pages) {
+        if (!page) continue;
+        scanned += page.scanned;
+        total += page.total;
+        updated += page.updated;
+        issues += page.issues;
+        if (page.entries.length > 0) hasEntries = true;
+      }
+      setMetaProgress({ scanned, total, updated, issues, hasEntries });
+    });
+    return () => {
+      active = false;
+    };
+  }, [musicFolders, logRevision, metadataLookupRunning]);
+
+  useEffect(() => {
+    if (!storageBridgeAvailable) return;
+    const syncAccess = () => setAllFilesAccess(hasAndroidAllFilesAccess());
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncAccess();
+    };
+    window.addEventListener('focus', syncAccess);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', syncAccess);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [storageBridgeAvailable]);
+
+  const handleRequestAllFilesAccess = () => {
+    const status = requestAndroidAllFilesAccess();
+    if (status === 'granted') {
+      setAllFilesAccess(true);
+      toast.info('Доступ к файлам уже разрешён');
+    } else if (status.startsWith('error:')) {
+      toast.error(status.slice(6));
+    } else {
+      toast.info('Разрешите «Доступ ко всем файлам» в настройках Android');
+    }
+  };
+
+  const handleRefreshMetadata = async () => {
+    if (refreshingTags || metadataLookupRunning) return;
+    if (!isTauri()) {
+      toast.info('Автоподбор тегов доступен в нативном приложении');
+      return;
+    }
+    if (metadataSource === 'off') {
+      toast.error('Выберите источник метаданных');
+      return;
+    }
+    setRefreshingTags(true);
+    try {
+      await invoke('library_refresh_metadata', { resolver: metadataResolverConfig() });
+      toast.info('Запущен поиск тегов и обложек');
+    } catch (error) {
+      toast.error('Не удалось запустить поиск тегов', error);
+    } finally {
+      setRefreshingTags(false);
+    }
+  };
 
   const currentVersion = useUpdaterStore((s) => s.currentVersion);
   const availableUpdate = useUpdaterStore((s) => s.availableUpdate);
@@ -386,7 +486,7 @@ function SettingsPage() {
             className="flex h-[40px] items-center justify-center gap-[8px] rounded-[12px] border border-yap-border bg-yap-surface-alt text-[13px] font-medium text-yap-text hover:bg-yap-hover"
           >
             <IconClock size={15} className="text-yap-accent-light" />
-            <span>История и лог</span>
+            <span>История</span>
           </button>
 
           <button
@@ -618,6 +718,111 @@ function SettingsPage() {
           </select>
         </div>
 
+        <button
+          type="button"
+          disabled={metadataSource === 'off' || refreshingTags || metadataLookupRunning}
+          onClick={() => void handleRefreshMetadata()}
+          className="flex h-[38px] w-full items-center justify-center gap-[8px] rounded-[10px] border border-yap-accent/50 bg-yap-active-row px-[12px] text-[13px] font-medium text-yap-accent-light hover:bg-yap-hover disabled:opacity-60"
+        >
+          {refreshingTags || metadataLookupRunning ? (
+            <span className="kit-spinner text-[14px]" />
+          ) : (
+            <IconRefresh size={15} />
+          )}
+          <span>Обновить теги для всех треков</span>
+        </button>
+
+        {(metadataLookupRunning ||
+          releaseProgress ||
+          (metaProgress && (metaProgress.hasEntries || metaProgress.scanned > 0))) && (
+          <div className="flex flex-col gap-[8px] rounded-[12px] border border-yap-border bg-yap-surface-alt p-[12px]">
+            <div className="flex items-center justify-between gap-[8px]">
+              <div className="flex min-w-0 items-center gap-[8px]">
+                {metadataLookupRunning && <span className="kit-spinner flex-none text-[13px] text-yap-accent-light" />}
+                <span className="truncate text-[13px] font-medium text-yap-text">
+                  {releaseProgress
+                    ? releaseProgress.phase === 'artists'
+                      ? 'Загрузка данных артистов'
+                      : 'Загрузка обложек релизов'
+                    : metadataLookupRunning
+                      ? 'Поиск тегов и обложек'
+                      : 'Последнее обновление тегов'}
+                </span>
+              </div>
+              <span className="flex-none text-[12px] text-yap-muted">
+                {releaseProgress
+                  ? `${releaseProgress.current} / ${releaseProgress.total}`
+                  : metaProgress && metaProgress.total > 0
+                    ? `${metaProgress.scanned} / ${metaProgress.total} (${Math.min(100, Math.round((metaProgress.scanned / metaProgress.total) * 100))}%)`
+                    : ''}
+              </span>
+            </div>
+
+            {((releaseProgress && releaseProgress.total > 0) ||
+              (metaProgress && metaProgress.total > 0)) && (
+              <div className="h-[5px] w-full overflow-hidden rounded-full bg-yap-elevated">
+                <div
+                  className="h-full rounded-full bg-yap-accent transition-[width] duration-200 ease-out"
+                  style={{
+                    width: `${
+                      releaseProgress && releaseProgress.total > 0
+                        ? Math.min(100, Math.round((releaseProgress.current / releaseProgress.total) * 100))
+                        : metaProgress && metaProgress.total > 0
+                          ? Math.min(100, Math.round((metaProgress.scanned / metaProgress.total) * 100))
+                          : 0
+                    }%`,
+                  }}
+                />
+              </div>
+            )}
+
+            {metaProgress && (metaProgress.hasEntries || metaProgress.scanned > 0) && (
+              <div className="flex items-center justify-between gap-[8px] text-[11px] text-yap-muted">
+                <span>Проверено: {metaProgress.scanned}</span>
+                <span>Обновлено: {metaProgress.updated}</span>
+                <span className={metaProgress.issues > 0 ? 'text-yap-danger-text' : ''}>
+                  Ошибок: {metaProgress.issues}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setMetaLogOpen(true)}
+          className="flex h-[38px] w-full items-center justify-center gap-[8px] rounded-[10px] border border-yap-border bg-yap-surface-alt px-[12px] text-[13px] font-medium text-yap-text hover:bg-yap-hover"
+        >
+          <IconClock size={15} className="text-yap-accent-light" />
+          <span>Журнал метаданных</span>
+        </button>
+
+        {storageBridgeAvailable && (
+          <div className="flex items-center justify-between gap-[10px] rounded-[12px] border border-yap-border bg-yap-surface-alt p-[12px]">
+            <div className="min-w-0 flex-1">
+              <p className="m-0 text-[14px] font-medium text-yap-text">Запись тегов в файлы</p>
+              <p className="m-0 mt-[2px] text-[12px] text-yap-muted">
+                {allFilesAccess
+                  ? 'Доступ разрешён — теги и обложки сохраняются в аудиофайлы'
+                  : 'Разрешите доступ ко всем файлам Android, чтобы менять теги внутри локальных файлов'}
+              </p>
+            </div>
+            {!allFilesAccess ? (
+              <button
+                type="button"
+                onClick={handleRequestAllFilesAccess}
+                className="h-[34px] flex-none rounded-[10px] bg-yap-accent px-[12px] text-[12px] font-medium text-white hover:bg-yap-accent-hover"
+              >
+                Разрешить
+              </button>
+            ) : (
+              <span className="flex-none rounded-[8px] bg-yap-active-row px-[10px] py-[4px] text-[11px] font-medium text-yap-accent-light">
+                Разрешено
+              </span>
+            )}
+          </div>
+        )}
+
         <div className="rounded-[12px] border border-yap-border bg-yap-surface-alt p-[12px]">
           <div className="flex items-center justify-between gap-[8px]">
             <div>
@@ -778,6 +983,7 @@ function SettingsPage() {
       />
       <TrashModal open={trashOpen} onClose={() => setTrashOpen(false)} />
       <HistoryModal open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      <MetadataLogModal open={metaLogOpen} onClose={() => setMetaLogOpen(false)} />
       <LibrarySyncModal open={syncOpen} onClose={() => setSyncOpen(false)} />
     </div>
   );

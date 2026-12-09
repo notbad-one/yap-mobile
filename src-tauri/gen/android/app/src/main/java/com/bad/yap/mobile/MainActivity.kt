@@ -8,9 +8,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.JavascriptInterface
@@ -270,6 +272,63 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun deleteMediaFiles(pathsJson: String, requestId: String): String {
       return activity.requestDeleteMediaFiles(pathsJson, requestId)
+    }
+
+    @JavascriptInterface
+    fun hasAllFilesAccess(): Boolean {
+      return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+      } else {
+        ContextCompat.checkSelfPermission(
+          activity,
+          Manifest.permission.WRITE_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED
+      }
+    }
+
+    @JavascriptInterface
+    fun requestAllFilesAccess(): String {
+      return try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          if (Environment.isExternalStorageManager()) return "granted"
+          val intent = try {
+            Intent(
+              Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+              Uri.parse("package:${activity.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          } catch (_: Exception) {
+            Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+          try {
+            activity.startActivity(intent)
+          } catch (_: Exception) {
+            val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            activity.startActivity(fallback)
+          }
+          "opened"
+        } else {
+          ActivityCompat.requestPermissions(
+            activity,
+            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+            1002
+          )
+          "requested"
+        }
+      } catch (e: Exception) {
+        "error:${e.message ?: "Не удалось открыть настройки доступа"}"
+      }
+    }
+
+    @JavascriptInterface
+    fun rescanMediaFile(path: String) {
+      if (path.isBlank()) return
+      try {
+        MediaScannerConnection.scanFile(activity, arrayOf(path), null, null)
+      } catch (_: Exception) {
+        // ignore scanner errors
+      }
     }
   }
 

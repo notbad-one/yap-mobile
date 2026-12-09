@@ -481,16 +481,19 @@ impl Library {
         let path_str = path.to_str().ok_or("File path is not valid UTF-8")?;
         let mut db = connect(&self.database)?;
         let tx = db.transaction()?;
-        if let Some(stale_id) = tx
-            .query_row(
-                "SELECT id FROM track WHERE path=?1
-                 AND (EXISTS (SELECT 1 FROM track_trash WHERE track_id=track.id)
-                      OR NOT EXISTS (SELECT 1 FROM source WHERE track_id=track.id))",
-                [path_str],
-                |row| row.get::<_, i64>(0),
-            )
-            .optional()?
-        {
+        let stale_ids = {
+            let mut stmt = tx.prepare(
+                "SELECT id FROM track
+                 WHERE (path=?1 OR id IN (SELECT track_id FROM external_download WHERE video_id=?2))
+                   AND (EXISTS (SELECT 1 FROM track_trash WHERE track_id=track.id)
+                        OR NOT EXISTS (SELECT 1 FROM source WHERE track_id=track.id))",
+            )?;
+            let rows = stmt.query_map(params![path_str, download.video_id], |row| {
+                row.get::<_, i64>(0)
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        for stale_id in stale_ids {
             clear_stale_track_state(&tx, stale_id)?;
         }
         let id = index_track(
@@ -532,9 +535,8 @@ impl Library {
     }
 }
 
-pub(super) fn clear_stale_track_state(db: &Connection, track_id: i64) -> rusqlite::Result<()> {
+pub(super) fn clear_readded_track_metadata(db: &Connection, track_id: i64) -> rusqlite::Result<()> {
     for sql in [
-        "DELETE FROM track_trash WHERE track_id=?1",
         "DELETE FROM external_download WHERE track_id=?1",
         "DELETE FROM track_edits WHERE track_id=?1",
         "DELETE FROM sync_import WHERE track_id=?1",
@@ -543,11 +545,16 @@ pub(super) fn clear_stale_track_state(db: &Connection, track_id: i64) -> rusqlit
         "DELETE FROM sync_identity WHERE track_id=?1",
         "DELETE FROM fetched_lyrics WHERE track_id=?1",
         "DELETE FROM metadata_log WHERE track_id=?1",
-        "UPDATE track SET play_count=0, added_at=NULL WHERE id=?1",
+        "UPDATE track SET play_count=0, added_at=NULL, stamp='', size=0, metadata='{}' WHERE id=?1",
     ] {
         db.execute(sql, [track_id])?;
     }
     Ok(())
+}
+
+pub(super) fn clear_stale_track_state(db: &Connection, track_id: i64) -> rusqlite::Result<()> {
+    db.execute("DELETE FROM track_trash WHERE track_id=?1", [track_id])?;
+    clear_readded_track_metadata(db, track_id)
 }
 
 fn connect(path: &Path) -> rusqlite::Result<Connection> {
@@ -781,18 +788,34 @@ fn index_track(
         .unwrap_or_default();
     let key = path.to_str().ok_or("File path is not valid UTF-8")?;
     let size = i64::try_from(metadata.len())?;
-    if downloaded_tags.is_none() && !stamp.is_empty() {
-        let existing = tx
+    if downloaded_tags.is_none() {
+        let stale_row: Option<(i64, bool, bool)> = tx
             .query_row(
-                "SELECT id FROM track WHERE path = ?1 AND stamp = ?2 AND size = ?3
-                 AND json_type(metadata, '$.genres') IS NOT NULL
-                 AND json_type(metadata, '$.isEp') IS NOT NULL",
-                params![key, stamp, size],
-                |row| row.get(0),
+                "SELECT id,
+                        EXISTS (SELECT 1 FROM source WHERE track_id=track.id),
+                        EXISTS (SELECT 1 FROM track_trash WHERE track_id=track.id)
+                 FROM track WHERE path=?1",
+                [key],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()?;
-        if let Some(id) = existing {
-            return Ok(id);
+        if let Some((stale_id, has_source, in_trash)) = stale_row {
+            if !has_source || in_trash {
+                clear_readded_track_metadata(tx, stale_id)?;
+            } else if !stamp.is_empty() {
+                let existing = tx
+                    .query_row(
+                        "SELECT id FROM track WHERE id = ?1 AND stamp = ?2 AND size = ?3
+                         AND json_type(metadata, '$.genres') IS NOT NULL
+                         AND json_type(metadata, '$.isEp') IS NOT NULL",
+                        params![stale_id, stamp, size],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                if let Some(id) = existing {
+                    return Ok(id);
+                }
+            }
         }
     }
     let mut tags = read_tags(path, warnings);
@@ -834,7 +857,7 @@ fn write_tags_and_stat(
     tags: &Tags,
     cover: Option<&[u8]>,
     replace_cover: bool,
-) -> Option<(String, i64)> {
+) -> Result<(String, i64), crate::external_tools::downloads::TagWriteError> {
     let single_genre: Vec<String>;
     let genres = if !tags.genres.is_empty() {
         tags.genres.as_slice()
@@ -866,18 +889,20 @@ fn write_tags_and_stat(
         isrc: tags.isrc.as_deref(),
         release_type,
     };
-    if !crate::external_tools::downloads::write_audio_tags(path, &payload, cover, replace_cover) {
-        return None;
-    }
-    let meta = fs::metadata(path).ok()?;
+    crate::external_tools::downloads::write_audio_tags(path, &payload, cover, replace_cover)?;
+    let meta = fs::metadata(path).map_err(|err| {
+        crate::external_tools::downloads::TagWriteError::Other(err.to_string())
+    })?;
     let stamp = meta
         .modified()
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map(|time| time.as_nanos().to_string())
         .unwrap_or_default();
-    let size = i64::try_from(meta.len()).ok()?;
-    Some((stamp, size))
+    let size = i64::try_from(meta.len()).map_err(|err| {
+        crate::external_tools::downloads::TagWriteError::Other(err.to_string())
+    })?;
+    Ok((stamp, size))
 }
 
 fn mark_catalog_addition(tx: &Transaction<'_>, id: i64) -> rusqlite::Result<()> {
@@ -1191,6 +1216,7 @@ pub async fn library_scan(
                 sources: Vec::new(),
                 primary: crate::external_tools::ommr::MetadataSource::Auto,
             }),
+            false,
         );
     }
     Ok(outcome)
@@ -1202,21 +1228,82 @@ pub(crate) async fn library_enrich_download(
     app: AppHandle,
     track_id: i64,
     resolver: crate::external_tools::ommr::Configuration,
-) -> Result<bool, String> {
+    force: Option<bool>,
+) -> Result<ommr::EnrichTrackResult, String> {
     if track_id <= 0 {
         return Err("Недопустимый идентификатор трека".into());
     }
     state
         .resolver
-        .enrich_download(
+        .enrich_track(
             &app,
             &state.database,
             &state.catalog_writer,
             resolver,
             track_id,
+            force.unwrap_or(false),
         )
         .await
         .map_err(user_error)
+}
+
+#[tauri::command]
+pub(crate) async fn library_enrich_track(
+    state: State<'_, Library>,
+    app: AppHandle,
+    track_id: i64,
+    resolver: crate::external_tools::ommr::Configuration,
+    force: Option<bool>,
+) -> Result<ommr::EnrichTrackResult, String> {
+    if track_id <= 0 {
+        return Err("Недопустимый идентификатор трека".into());
+    }
+    state
+        .resolver
+        .enrich_track(
+            &app,
+            &state.database,
+            &state.catalog_writer,
+            resolver,
+            track_id,
+            force.unwrap_or(true),
+        )
+        .await
+        .map_err(user_error)
+}
+
+#[tauri::command]
+pub(crate) async fn library_refresh_metadata(
+    app: AppHandle,
+    state: State<'_, Library>,
+    resolver: crate::external_tools::ommr::Configuration,
+) -> Result<(), String> {
+    let database = state.database.clone();
+    let writer = Arc::clone(&state.catalog_writer);
+    {
+        let _writer = writer.lock().await;
+        tauri::async_runtime::spawn_blocking(move || -> LibraryResult<()> {
+            let db = connect(&database)?;
+            db.execute("DELETE FROM resolver_cache", [])?;
+            db.execute("DELETE FROM release_artwork", [])?;
+            Ok(())
+        })
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(user_error)?;
+    }
+    if let Ok(cache) = tauri::Manager::path(&app).app_cache_dir() {
+        let covers = cache.join("covers");
+        let _ = fs::remove_dir_all(&covers);
+    }
+    state.resolver.schedule(
+        app,
+        state.database.clone(),
+        Arc::clone(&state.catalog_writer),
+        resolver,
+        true,
+    );
+    Ok(())
 }
 
 #[tauri::command]
@@ -1565,5 +1652,115 @@ mod tests {
         let catalog = read_catalog(&db).expect("read retained catalog");
         assert_eq!(catalog.tracks.len(), 1);
         assert_eq!(catalog.tracks[0].tags.name, "Original");
+    }
+
+    #[test]
+    fn redownload_and_rescan_do_not_inherit_deleted_track_tags() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap().join("music");
+        fs::create_dir(&root).unwrap();
+        let first_file = root.join("OldDeleted.opus");
+        fs::write(&first_file, include_bytes!("fixtures/one-sample.opus")).unwrap();
+        let database = temp.path().join("catalog.sqlite3");
+        let library = Library::new(database.clone()).unwrap();
+        let roots = vec![root.to_string_lossy().into_owned()];
+
+        let old_tags = external::DownloadTags {
+            title: "Old Stale Song".into(),
+            artists: vec!["Old Artist".into()],
+            album: Some("Old Album".into()),
+            ..external::DownloadTags::default()
+        };
+        let indexed = library
+            .index_download(
+                &first_file,
+                &roots,
+                external::Download {
+                    video_id: "vid12345678",
+                    tags: &old_tags,
+                    cover: None,
+                },
+            )
+            .unwrap();
+        {
+            let db = connect(&database).unwrap();
+            db.execute(
+                "INSERT INTO track_edits VALUES (?1, ?2, 0)",
+                params![indexed.id, r#"{"name":"Deleted Edit","album":"Deleted Album"}"#],
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO track_trash (track_id, removed_at, directory, roots, stamp, size, metadata)
+                 SELECT id, unixepoch(), '', '[]', stamp, size, metadata FROM track WHERE id=?1",
+                [indexed.id],
+            )
+            .unwrap();
+            db.execute("DELETE FROM source WHERE track_id=?1", [indexed.id])
+                .unwrap();
+        }
+        fs::remove_file(&first_file).unwrap();
+
+        let second_file = root.join("FreshTrack.opus");
+        fs::write(&second_file, include_bytes!("fixtures/one-sample.opus")).unwrap();
+        let fresh_tags = external::DownloadTags {
+            title: "Fresh Song".into(),
+            artists: vec!["Fresh Artist".into()],
+            ..external::DownloadTags::default()
+        };
+        let re_downloaded = library
+            .index_download(
+                &second_file,
+                &roots,
+                external::Download {
+                    video_id: "vid12345678",
+                    tags: &fresh_tags,
+                    cover: None,
+                },
+            )
+            .unwrap();
+        assert_eq!(re_downloaded.tags.name, "Fresh Song");
+        assert_eq!(re_downloaded.tags.album, None);
+
+        // Simulate re-adding a fresh file at OldDeleted.opus and running library_scan
+        fs::write(&first_file, include_bytes!("fixtures/one-sample.opus")).unwrap();
+        {
+            let db = connect(&database).unwrap();
+            // Clear trash lock record at first_file if any leftover and test stale non-source row cleanup
+            db.execute(
+                "INSERT INTO track (path, stamp, size, metadata) VALUES (?1, 's', 1, '{\"name\":\"Stale\"}')
+                 ON CONFLICT(path) DO UPDATE SET stamp='s', size=1, metadata='{\"name\":\"Stale\"}'",
+                [first_file.to_str().unwrap()],
+            )
+            .unwrap();
+            let row_id: i64 = db
+                .query_row(
+                    "SELECT id FROM track WHERE path=?1",
+                    [first_file.to_str().unwrap()],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            db.execute(
+                "INSERT OR REPLACE INTO track_edits VALUES (?1, ?2, 0)",
+                params![row_id, r#"{"name":"Ghost Edit","album":"Ghost Album"}"#],
+            )
+            .unwrap();
+            let mut db_mut = connect(&database).unwrap();
+            scan(
+                &mut db_mut,
+                &roots,
+                &AtomicBool::new(false),
+                &mut ReadWarnings::default(),
+                |_| {},
+            )
+            .unwrap();
+        }
+        let catalog = read_catalog(&connect(&database).unwrap()).unwrap();
+        let rescanned = catalog
+            .tracks
+            .iter()
+            .find(|t| t.path == first_file.to_string_lossy().as_ref())
+            .expect("rescanned track should exist in catalog");
+        assert_ne!(rescanned.tags.name, "Ghost Edit");
+        assert_ne!(rescanned.tags.album.as_deref(), Some("Ghost Album"));
     }
 }

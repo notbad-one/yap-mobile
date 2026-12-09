@@ -846,12 +846,11 @@ fn source_tags(stage: &Path, video_id: &str, fallback: &str) -> external::Downlo
     }
     if artists.is_empty() {
         if let Some(channel) = nonempty(info.uploader).or_else(|| nonempty(info.channel)) {
-            artists.push(
-                channel
-                    .strip_suffix(" - Topic")
-                    .unwrap_or(&channel)
-                    .to_owned(),
-            );
+            let cleaned = channel
+                .strip_suffix(" - Topic")
+                .or_else(|| channel.strip_suffix(" — тема"))
+                .unwrap_or(&channel);
+            artists.extend(super::music_metadata::split_credits(cleaned).map(str::to_owned));
         }
     }
     external::DownloadTags {
@@ -958,6 +957,25 @@ pub(crate) struct AudioTagWrite<'a> {
     pub release_type: Option<&'static str>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TagWriteError {
+    UnsupportedFormat(String),
+    PermissionDenied(String),
+    Other(String),
+}
+
+impl TagWriteError {
+    pub(crate) fn is_permission_denied(&self) -> bool {
+        matches!(self, Self::PermissionDenied(_))
+    }
+
+    pub(crate) fn message(&self) -> &str {
+        match self {
+            Self::UnsupportedFormat(msg) | Self::PermissionDenied(msg) | Self::Other(msg) => msg,
+        }
+    }
+}
+
 fn write_download_tags(path: &Path, tags: &external::DownloadTags, cover: Option<&[u8]>) {
     let payload = AudioTagWrite {
         title: &tags.title,
@@ -972,7 +990,26 @@ fn write_download_tags(path: &Path, tags: &external::DownloadTags, cover: Option
         isrc: None,
         release_type: None,
     };
-    write_audio_tags(path, &payload, cover, false);
+    if let Err(error) = write_audio_tags(path, &payload, cover, false) {
+        eprintln!(
+            "Download audio tags write skipped/failed for {}: {}",
+            path.display(),
+            error.message()
+        );
+    }
+}
+
+fn error_has_permission_denied(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut current: Option<&dyn std::error::Error> = Some(error);
+    while let Some(err) = current {
+        if let Some(io_err) = err.downcast_ref::<io::Error>() {
+            if io_err.kind() == io::ErrorKind::PermissionDenied {
+                return true;
+            }
+        }
+        current = err.source();
+    }
+    false
 }
 
 pub(crate) fn write_audio_tags(
@@ -980,27 +1017,32 @@ pub(crate) fn write_audio_tags(
     tags: &AudioTagWrite<'_>,
     cover: Option<&[u8]>,
     replace_cover: bool,
-) -> bool {
-    let Some(extension) = path.extension().and_then(|ext| ext.to_str()) else {
-        return false;
-    };
-    // WAV/WebM/AAC files still get full metadata and cover through the catalog.
+) -> Result<(), TagWriteError> {
+    let extension = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
     if !matches!(
-        extension.to_ascii_lowercase().as_str(),
-        "mp3" | "m4a" | "flac" | "ogg" | "opus"
+        extension.as_str(),
+        "mp3" | "m4a" | "mp4" | "flac" | "ogg" | "opus"
     ) {
-        return false;
+        return Err(TagWriteError::UnsupportedFormat(format!(
+            "Формат .{extension} не поддерживает запись тегов"
+        )));
     }
-    let result = (|| -> library::LibraryResult<()> {
-        let mut file = Probe::open(path)?
+    let write_result = (|| -> library::LibraryResult<()> {
+        let probe = Probe::open(path)?
             .options(ParseOptions::new().read_properties(false))
-            .read()?;
+            .guess_file_type()?;
+        let mut file = probe.read()?;
         let tag_type = file.primary_tag_type();
         let tag = if let Some(tag) = file.primary_tag_mut() {
             tag
         } else {
             file.insert_tag(Tag::new(tag_type));
-            file.primary_tag_mut().ok_or("Cannot write primary tag")?
+            file.primary_tag_mut()
+                .ok_or("Контейнер не поддерживает запись тегов")?
         };
         if !tags.title.trim().is_empty() {
             tag.set_title(tags.title.trim().to_owned());
@@ -1053,13 +1095,33 @@ pub(crate) fn write_audio_tags(
                 tag.push_picture(picture);
             }
         }
-        Ok(file.save_to_path(path, WriteOptions::default())?)
+        file.save_to_path(path, WriteOptions::default())?;
+        Ok(())
     })();
-    match result {
-        Ok(()) => true,
+    match write_result {
+        Ok(()) => Ok(()),
         Err(error) => {
             eprintln!("Audio tags write failed for {}: {error}", path.display());
-            false
+            let perm_denied = error_has_permission_denied(&*error)
+                || fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(path)
+                    .is_err_and(|io_err| io_err.kind() == io::ErrorKind::PermissionDenied);
+            if perm_denied {
+                Err(TagWriteError::PermissionDenied(
+                    "Нет разрешения на изменение файла (требуется доступ ко всем файлам)".into(),
+                ))
+            } else if error
+                .downcast_ref::<lofty::error::FileParseError>()
+                .is_some_and(|e| e.is_unknown_format())
+            {
+                Err(TagWriteError::UnsupportedFormat(format!(
+                    "Контейнер файла не поддерживает запись тегов: {error}"
+                )))
+            } else {
+                Err(TagWriteError::Other(error.to_string()))
+            }
         }
     }
 }
@@ -1350,7 +1412,7 @@ mod tests {
             isrc: Some("GBARL9300135"),
             release_type: Some("album"),
         };
-        assert!(write_audio_tags(&path, &payload, Some(&png), true));
+        assert!(write_audio_tags(&path, &payload, Some(&png), true).is_ok());
 
         let tagged = Probe::open(&path)
             .unwrap()

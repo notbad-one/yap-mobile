@@ -72,39 +72,52 @@ fn resolve_cached_cover(
     }
 
     let library = app.state::<library::Library>();
-    let mut raw_cover: Option<Vec<u8>> = None;
-    let mut candidates = library.album_cover_paths(path_str).ok()?;
-    if let Some(first) = candidates.first() {
-        if let Ok(track) = audio::library_track_path(first, roots) {
-            raw_cover = cover::folder_cover(&track);
-        }
-    } else {
-        candidates.push(path_str.to_owned());
-    }
+    let mut raw_cover: Option<Vec<u8>> = cover::load_cover(&path, &cache)
+        .map(|(bytes, _)| bytes)
+        .or_else(|| library.resolver_cover(&path))
+        .or_else(|| library.external_cover(&path).filter(|bytes| !bytes.is_empty()))
+        .or_else(|| library.release_cover(&path));
+
     if raw_cover.is_none() {
-        for candidate in candidates {
-            let Ok(candidate) = audio::library_track_path(&candidate, roots) else {
+        let candidates = library.album_cover_paths(path_str).ok()?;
+        for candidate in &candidates {
+            if candidate == path_str {
+                continue;
+            }
+            let Ok(candidate_path) = audio::library_track_path(candidate, roots) else {
                 continue;
             };
-            if let Some(bytes) = cover::load_cover(&candidate, &cache).map(|(bytes, _)| bytes) {
+            if let Some(bytes) = cover::load_cover(&candidate_path, &cache).map(|(bytes, _)| bytes) {
                 raw_cover = Some(bytes);
                 break;
             }
-            if let Some(bytes) = library.resolver_cover(&candidate) {
+            if let Some(bytes) = library.resolver_cover(&candidate_path) {
                 raw_cover = Some(bytes);
                 break;
             }
             if let Some(bytes) = library
-                .external_cover(&candidate)
+                .external_cover(&candidate_path)
                 .filter(|bytes| !bytes.is_empty())
             {
                 raw_cover = Some(bytes);
                 break;
             }
         }
-    }
-    if raw_cover.is_none() {
-        raw_cover = library.release_cover(&path);
+        if raw_cover.is_none() && !candidates.is_empty() {
+            let shared_root = path
+                .parent()
+                .and_then(|parent| parent.file_name())
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| {
+                    matches!(
+                        name.to_ascii_lowercase().as_str(),
+                        "music" | "download" | "downloads" | "yap" | "audio" | "telegram"
+                    )
+                });
+            if !shared_root {
+                raw_cover = cover::folder_cover(&path);
+            }
+        }
     }
 
     let bytes = raw_cover?;
@@ -550,6 +563,8 @@ pub fn run() {
             library::playlists::library_preview_playlist_transition,
             library::library_scan,
             library::library_enrich_download,
+            library::library_enrich_track,
+            library::library_refresh_metadata,
             library::library_cancel,
             library::library_resolve_path,
             list_directory,
